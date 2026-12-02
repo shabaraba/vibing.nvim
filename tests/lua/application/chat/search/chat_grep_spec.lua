@@ -61,6 +61,25 @@ describe("chat grep", function()
     vim.fn.delete(dir, "rf")
   end)
 
+  for _, concepts in ipairs({ {}, { {} } }) do
+    it("completes asynchronously with no candidates for " .. vim.inspect(concepts), function()
+      local found, err, calls
+      calls = 0
+      ChatGrep.run(dir, concepts, function(candidates, search_error)
+        found, err = candidates, search_error
+        calls = calls + 1
+      end)
+      assert.are.equal(0, calls)
+      assert.is_true(vim.wait(1000, function()
+        return calls > 0
+      end, 10))
+
+      assert.are.same({}, found)
+      assert.is_nil(err)
+      assert.are.equal(1, calls)
+    end)
+  end
+
   it("matches a term literally and case-insensitively", function()
     local found
     ChatGrep.run(dir, { { "n+1" } }, function(candidates)

@@ -74,6 +74,12 @@ function M.run(dir, concepts, callback)
   end
 
   local terms = vim.fn.uniq(vim.fn.sort(vim.iter(concepts):flatten():totable()))
+  if #terms == 0 then
+    vim.schedule(function()
+      callback({}, nil)
+    end)
+    return
+  end
   local total = #vim.fn.globpath(dir, "*.md", false, true)
   local hits, pending, failure = {}, #terms, nil
 
