@@ -96,6 +96,12 @@ function M.setup()
     handler = require("vibing.application.chat.handlers.new_session"),
     description = "Reset session and start fresh: /new-session",
   })
+
+  commands.register({
+    name = "recall",
+    handler = require("vibing.application.chat.handlers.recall"),
+    description = "Drop the session and re-read this chat on the frontmatter's agent/model: /recall",
+  })
 end
 
 return M

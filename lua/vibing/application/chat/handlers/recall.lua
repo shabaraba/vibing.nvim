@@ -1,0 +1,17 @@
+local NewSession = require("vibing.application.chat.handlers.new_session")
+
+local RECALL_PROMPT = "Re-read this chat's own buffer to restore the conversation so far "
+  .. "(the vibing-chat-recall skill describes how, where it is available). "
+  .. "Reply with a one-line acknowledgment only."
+
+---frontmatterの `agent` / `model` を引き継ぎ先として、このチャットの履歴を読み直させる。
+---session_idは捨てる。別のバックエンドやモデルは前のセッションを再開できないので、
+---文脈はバッファから組み直す
+---@param _ string[]
+---@param chat_buffer Vibing.ChatBuffer
+---@return boolean handled
+---@return string? expanded
+return function(_, chat_buffer)
+  NewSession.execute("", chat_buffer)
+  return true, RECALL_PROMPT
+end
