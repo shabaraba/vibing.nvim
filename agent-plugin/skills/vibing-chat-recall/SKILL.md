@@ -54,6 +54,15 @@ loaded as a plugin they are `mcp__plugin_vibing-nvim_vibing-nvim__<tool>`. The
 3. If the RPC connection itself is down (Neovim not reachable), there is no fallback: every other
    route to the buffer goes over the same channel. Tell the user briefly and stop.
 
+## Continuing on a different agent or model
+
+This skill runs inside the session the chat already has, so it cannot change that session's agent
+or model. To carry the conversation over, the user edits `agent:` / `model:` in the chat's
+frontmatter and sends `/recall` instead. That slash command discards `session_id`, so the next
+turn starts a fresh session on the frontmatter's backend, and asks it to re-read the buffer as
+described above. Mention `/recall` if the user asks how to switch backend or model while keeping
+the context.
+
 ## Responding
 
 Read through the recovered conversation to rebuild context internally. Reply with a short

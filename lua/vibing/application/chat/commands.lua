@@ -144,6 +144,10 @@ function M.execute(message, chat_buffer)
     return true, expanded
   end
 
+  if type(expanded) == "string" then
+    return true, expanded
+  end
+
   return true, nil
 end
 

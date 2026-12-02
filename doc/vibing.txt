@@ -529,6 +529,8 @@ Type these on their own line in a chat buffer and send with `<CR>`:
 /ask [tool]             Require approval for a tool, or show the list
 /permission [mode]      Set the permission mode
 /new-session            Forget the session and start fresh
+/recall                 Forget the session, then re-read this chat on the
+                        agent and model now in the frontmatter
 
 `/allow`, `/deny` and `/ask` accept granular patterns such as `Bash(git:*)`,
 `Read(src/**/*.ts)` and `WebFetch(github.com)`; prefix a tool with `-` to
