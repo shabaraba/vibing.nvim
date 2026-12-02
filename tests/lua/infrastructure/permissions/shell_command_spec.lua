@@ -13,7 +13,8 @@ describe("shell_command.from_ex", function()
       ["write ++ff=unix !wc"] = "wc",
       ["terminal npm run dev"] = "npm run dev",
       ["tab terminal ls"] = "ls",
-      ["3tab terminal ls"] = "ls",
+      ["0tab terminal ls"] = "ls",
+      ["1tab terminal ls"] = "ls",
       ["debug !ls"] = "ls",
       ["write | !ls"] = "ls",
       ["execute '!ls'"] = "ls",
@@ -39,6 +40,30 @@ describe("shell_command.from_ex", function()
     }) do
       assert.equals(expected, shell_command.from_ex(command), command)
     end
+  end)
+
+  it("extracts the command after an existing numbered tab", function()
+    local original_tab = vim.api.nvim_get_current_tabpage()
+    local tabs = {}
+    for _ = 1, 2 do
+      vim.cmd("tab split")
+      table.insert(tabs, vim.api.nvim_get_current_tabpage())
+    end
+
+    local ok, found = pcall(shell_command.from_ex, "3tab terminal ls")
+    for _, tab in ipairs(tabs) do
+      vim.api.nvim_set_current_tabpage(tab)
+      vim.cmd("tabclose")
+    end
+    vim.api.nvim_set_current_tabpage(original_tab)
+
+    assert.is_true(ok, found)
+    assert.equals("ls", found)
+  end)
+
+  it("judges the whole text when a numbered tab does not exist", function()
+    local command = (#vim.api.nvim_list_tabpages() + 1) .. "tab terminal ls"
+    assert.equals(command, shell_command.from_ex(command))
   end)
 
   it("judges the whole text when the command is not one literal", function()
