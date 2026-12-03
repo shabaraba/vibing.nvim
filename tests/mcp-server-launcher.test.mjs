@@ -33,14 +33,14 @@ const LAUNCHER_FILES = ['run.mjs', 'rebuild.mjs', 'build-fingerprint.mjs', 'noti
 
 /**
  * A stand-in for npm that records its argv and reproduces the two effects the launcher depends on:
- * `ci` creates node_modules, and `run build` writes an entry point to wherever `--outDir` points
+ * `install` creates node_modules, and `run build` writes an entry point to wherever `--outDir` points
  * (the rebuild compiles into a staging directory, not into dist/). `NPM_DELAY` makes it slow, which
  * is how a test tells "the launcher waited for the build" apart from "it did not".
  */
 const FAKE_NPM = `#!/bin/sh
 printf '%s\\n' "$*" >> "$NPM_LOG"
 if [ -n "$NPM_DELAY" ]; then sleep "$NPM_DELAY"; fi
-if [ "$1" = "ci" ]; then
+if [ "$1" = "install" ]; then
   mkdir -p node_modules
 fi
 if [ "$1" = "run" ]; then
@@ -138,9 +138,9 @@ test('the self-build keeps npm off the registry', async () => {
   const dir = await makeTree();
   try {
     const { calls } = runLauncher(dir);
-    const install = calls.find((call) => call.startsWith('ci '));
-    assert.ok(install, `no \`npm ci\` was run; calls were ${JSON.stringify(calls)}`);
-    for (const flag of ['--prefer-offline', '--no-audit', '--no-fund']) {
+    const install = calls.find((call) => call.startsWith('install '));
+    assert.ok(install, `no \`npm install\` was run; calls were ${JSON.stringify(calls)}`);
+    for (const flag of ['--prefer-offline', '--no-audit', '--no-fund', '--no-package-lock']) {
       assert.ok(
         install.includes(flag),
         `\`npm ${install}\` is missing ${flag}; a self-build that talks to the registry ` +
@@ -240,7 +240,7 @@ test('a dist left behind by an interrupted build is not launched', async () => {
 
     assert.equal(code, 0);
     assert.ok(
-      calls.some((call) => call.startsWith('ci ')),
+      calls.some((call) => call.startsWith('install ')),
       `an unvouched-for dist/ was launched as-is; calls were ${JSON.stringify(calls)}`
     );
     assert.ok(!existsSync(marker), 'the partial build was launched');
@@ -269,7 +269,7 @@ test('a rebuild already in flight is not started a second time', async () => {
     const reclaimed = runRebuildScript(dir);
     assert.equal(reclaimed.status, 0, `rebuild exited ${reclaimed.status}: ${reclaimed.stderr}`);
     assert.ok(
-      npmCalls(dir).some((call) => call.startsWith('ci ')),
+      npmCalls(dir).some((call) => call.startsWith('install ')),
       'a lock held by a dead process was obeyed'
     );
     assert.ok(!existsSync(join(dir, 'mcp/.build-lock')), 'the rebuild kept its lock');

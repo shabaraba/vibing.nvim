@@ -22,7 +22,7 @@ function listFilesRecursive(dir) {
 
 export function computeFingerprint(mcpDir) {
   const hash = createHash('sha256');
-  const inputs = ['package.json', 'package-lock.json', 'tsconfig.json']
+  const inputs = ['package.json', 'pnpm-lock.yaml', 'tsconfig.json']
     .map((f) => join(mcpDir, f))
     .filter(existsSync)
     .concat(listFilesRecursive(join(mcpDir, 'src')).sort());

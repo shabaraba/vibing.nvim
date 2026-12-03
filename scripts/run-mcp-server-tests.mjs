@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Runs agent-plugin/mcp-server's vitest suite as part of `npm test` (#790).
+ * Runs agent-plugin/mcp-server's vitest suite as part of `pnpm test` (#790).
  *
  * The suite sat outside every gate for its whole life: `test:node` sweeps the repository root's
  * `tests/` for `*.test.mjs` only, and CI checked that the mcp-server *directory* existed without
  * ever installing it or running anything in it.
  *
- * This is a script rather than a line in package.json because the two package managers are not
- * interchangeable here. CI installs with `npm ci`; local development uses pnpm. Spawning the
- * locally installed vitest binary directly commits to neither, and -- the point of the exercise --
+ * This is a script rather than a line in package.json because agent-plugin/mcp-server is not a
+ * member of the root pnpm workspace, so `pnpm run` from the root cannot reach its vitest. Spawning
+ * the locally installed vitest binary directly avoids that, and -- the point of the exercise --
  * lets the "dependencies are not installed" case exit non-zero with the exact command to fix it,
  * instead of an unreadable module-resolution stack or, worse, a silent skip. A gate that skips
  * itself is the state this issue records.
@@ -41,8 +41,7 @@ if (!existsSync(vitest)) {
       '',
       '--ignore-workspace is required. agent-plugin/mcp-server has its own package.json but is',
       'not a member of the root pnpm-workspace.yaml, so a plain `pnpm install` there exits 0 and',
-      'installs nothing. With npm the equivalent is `npm ci` in each directory; ./build.sh already',
-      'installs both as part of a normal build.',
+      'installs nothing. ./build.sh also installs both, with npm, as part of a normal build.',
       '',
     ].join('\n')
   );

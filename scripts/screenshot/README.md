@@ -76,7 +76,7 @@ browser with `VIBING_SHOT_BROWSER` and the scratch directory with `VIBING_SHOT_D
 
 No repository gate reads `.py` or `.sh`: `check` compiles `lua/` only, eslint matches
 `js`/`mjs`/`ts`, and prettier matches `js`/`ts`/`json`/`md`/`yml`. So the two Python tools carry
-their own regression tests in `tests/screenshot-tools.test.mjs`, which `npm run test:node` picks
+their own regression tests in `tests/screenshot-tools.test.mjs`, which `pnpm run test:node` picks
 up — the SGR parser, the wide-character grid, the explicit cell height, and pxbox's five PNG row
 filters and clipping verdict. They shell out to `python3`, which is therefore a requirement of
 `test:node` as well.

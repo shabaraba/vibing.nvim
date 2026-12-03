@@ -7,10 +7,10 @@
  *   - `continue-on-error: true` lands on a step. That step still runs, still prints its failure,
  *     and the job still goes green: a gate that quietly resigned. `lint:md` carried it while the
  *     Markdown backlog was tracked as a count; that backlog is cleared and no step carries it now.
- *   - A step restates a command instead of calling `npm run <script>`. Then editing the script
+ *   - A step restates a command instead of calling `pnpm run <script>`. Then editing the script
  *     changes what a developer runs and not what CI runs, which is the same dead-gate shape as
  *     #561: the command in CI keeps passing because it is no longer the command being maintained.
- *   - A script `npm test` runs has no CI step at all. That is how the MCP server's 193 vitest
+ *   - A script `pnpm test` runs has no CI step at all. That is how the MCP server's 193 vitest
  *     tests sat in no gate until #790.
  *
  * Both files are read at run time rather than restated here, so these tests cannot pass against
@@ -89,19 +89,19 @@ test('no step is allowed to fail without failing the job', () => {
   );
 });
 
-test('every script npm test runs is also a CI step', () => {
-  const chained = [...scripts.test.matchAll(/npm run ([\w:-]+)/g)].map((m) => m[1]);
+test('every script pnpm test runs is also a CI step', () => {
+  const chained = [...scripts.test.matchAll(/pnpm run ([\w:-]+)/g)].map((m) => m[1]);
   assert.ok(chained.length > 0, `no scripts parsed out of "${scripts.test}"`);
 
   for (const name of chained) {
     assert.ok(
-      runLines.some((line) => line === `npm run ${name}`),
+      runLines.some((line) => line === `pnpm run ${name}`),
       `\`npm test\` runs ${name} but no CI step does`
     );
   }
 });
 
-test('CI calls npm run <script> instead of restating a script body', () => {
+test('CI calls pnpm run <script> instead of restating a script body', () => {
   const byBody = new Map(Object.entries(scripts).map(([name, body]) => [body, name]));
 
   for (const line of runLines) {
@@ -109,7 +109,7 @@ test('CI calls npm run <script> instead of restating a script body', () => {
     assert.equal(
       name,
       undefined,
-      `a CI step spells out the body of the "${name}" script; call \`npm run ${name}\` instead, ` +
+      `a CI step spells out the body of the "${name}" script; call \`pnpm run ${name}\` instead, ` +
         'or editing the script stops changing what CI runs'
     );
   }

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * CI's "Audit every committed lockfile" step is `npm run audit:deps`, and it reads nothing but the
+ * CI's "Audit every committed lockfile" step is `pnpm run audit:deps`, and it reads nothing but the
  * exit code.
  *
  * The failure it exists to prevent is not "a vulnerable package is installed" -- it is "a package
- * tree nobody looks at" (#691). The repository has two independent npm trees, and for the whole
+ * tree nobody looks at" (#691). The repository has two independent dependency trees, and for the whole
  * time agent-plugin/mcp-server carried four high advisories, every path that could have printed
  * them ran under `--silent`. So the property under test is coverage: the gate audits *every*
- * committed package-lock.json, fails when any one of them reports, and fails rather than passes
+ * committed pnpm-lock.yaml, fails when any one of them reports, and fails rather than passes
  * when it finds none.
  *
- * These tests run the real script against a throwaway git tree with a fake `npm` first on PATH, so
+ * These tests run the real script against a throwaway git tree with a fake `pnpm` first on PATH, so
  * they assert on the argv it actually passes -- no registry, and no dependence on which advisories
  * happen to be open today.
  */
@@ -28,11 +28,11 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const script = join(repoRoot, 'scripts/audit-dependencies.mjs');
 
 /**
- * A stand-in for npm that records the directory it was run in, and fails in whichever directories
+ * A stand-in for pnpm that records the directory it was run in, and fails in whichever directories
  * $FAILING_DIRS names -- which is how a report from one tree among several is simulated.
  */
-const FAKE_NPM = `#!/bin/sh
-printf '%s\\t%s\\n' "$PWD" "$*" >> "$NPM_LOG"
+const FAKE_PNPM = `#!/bin/sh
+printf '%s\\t%s\\n' "$PWD" "$*" >> "$PNPM_LOG"
 for failing in $FAILING_DIRS; do
   case "$PWD" in
     */"$failing") exit 1 ;;
@@ -41,20 +41,20 @@ done
 exit 0
 `;
 
-/** Run the audit script over a throwaway git repo containing `lockfileDirs`, with npm faked out. */
+/** Run the audit script over a throwaway git repo containing `lockfileDirs`, with pnpm faked out. */
 async function runAudit(lockfileDirs, { failingDirs = [] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'vibing-audit-'));
   try {
     const binDir = join(dir, 'fakebin');
     await mkdir(binDir, { recursive: true });
-    await writeFile(join(binDir, 'npm'), FAKE_NPM);
-    await chmod(join(binDir, 'npm'), 0o755);
+    await writeFile(join(binDir, 'pnpm'), FAKE_PNPM);
+    await chmod(join(binDir, 'pnpm'), 0o755);
 
     const tree = join(dir, 'repo');
     await mkdir(tree, { recursive: true });
     for (const relative of lockfileDirs) {
       await mkdir(join(tree, relative), { recursive: true });
-      await writeFile(join(tree, relative, 'package-lock.json'), '{}\n');
+      await writeFile(join(tree, relative, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
     }
 
     for (const argv of [
@@ -65,14 +65,14 @@ async function runAudit(lockfileDirs, { failingDirs = [] } = {}) {
       assert.equal(git.status, 0, `git ${argv.join(' ')} failed: ${git.stderr}`);
     }
 
-    const log = join(dir, 'npm.log');
+    const log = join(dir, 'pnpm.log');
     const result = spawnSync(process.execPath, [script, tree], {
       encoding: 'utf8',
       timeout: 60_000,
       env: {
         ...process.env,
         PATH: `${binDir}:${process.env.PATH}`,
-        NPM_LOG: log,
+        PNPM_LOG: log,
         FAILING_DIRS: failingDirs.join(' '),
       },
     });
@@ -96,23 +96,39 @@ async function runAudit(lockfileDirs, { failingDirs = [] } = {}) {
 test('every committed lockfile is audited, not just the root one', async () => {
   const { status, calls } = await runAudit(['.', 'agent-plugin/mcp-server']);
   assert.equal(status, 0);
-  assert.equal(calls.length, 2, `expected one npm run per tree, got ${JSON.stringify(calls)}`);
+  assert.equal(calls.length, 2, `expected one pnpm run per tree, got ${JSON.stringify(calls)}`);
   assert.ok(
     calls.some(({ cwd }) => cwd.endsWith('/mcp-server')),
     'the nested tree was never audited -- this is the #691 shape, one directory short'
   );
 });
 
-test('a tree npm reports on fails the run even when the others are clean', async () => {
+test('only the nested tree is audited outside the root pnpm workspace', async () => {
+  const { calls } = await runAudit(['.', 'agent-plugin/mcp-server']);
+  const nested = calls.find(({ cwd }) => cwd.endsWith('/mcp-server'));
+  const root = calls.find(({ cwd }) => !cwd.endsWith('/mcp-server'));
+  assert.match(
+    nested.argv,
+    /--ignore-workspace/,
+    'pnpm resolves a non-member directory to the root lockfile and audits that one twice'
+  );
+  assert.doesNotMatch(
+    root.argv,
+    /--ignore-workspace/,
+    'the root must keep the workspace overrides, or an overridden advisory reappears'
+  );
+});
+
+test('a tree pnpm reports on fails the run even when the others are clean', async () => {
   const { status } = await runAudit(['.', 'agent-plugin/mcp-server'], {
     failingDirs: ['mcp-server'],
   });
-  assert.notEqual(status, 0, 'npm audit reported but the gate exited 0');
+  assert.notEqual(status, 0, 'pnpm audit reported but the gate exited 0');
 });
 
 test('a report in the first tree is not cleared by a clean later one', async () => {
   // The loop keeps going after a failure so every tree gets reported in one run, which is why the
-  // status has to accumulate; exiting with the last npm's code would lose this case entirely.
+  // status has to accumulate; exiting with the last pnpm's code would lose this case entirely.
   const { status, calls } = await runAudit(['.', 'agent-plugin/mcp-server'], {
     failingDirs: ['repo'],
   });
@@ -143,7 +159,7 @@ test('CI runs the script rather than its own copy of the directory list', async 
     'audit:deps'
   ];
   assert.ok(auditScript, 'package.json has no audit:deps script for CI to run');
-  assert.match(ci, /run: npm run audit:deps/, 'no CI step runs the dependency audit');
+  assert.match(ci, /run: pnpm run audit:deps/, 'no CI step runs the dependency audit');
   assert.doesNotMatch(
     ci.slice(ci.indexOf('  audit:')),
     /continue-on-error/,
@@ -153,9 +169,9 @@ test('CI runs the script rather than its own copy of the directory list', async 
 
 test('every committed lockfile has a Dependabot entry', async () => {
   // Dependabot cannot discover trees the way the script does -- each package.json /
-  // package-lock.json pair needs its own `directory`. A tree that is audited but not updated
+  // pnpm-lock.yaml pair needs its own `directory`. A tree that is audited but not updated
   // goes red on the next advisory with nothing opening a pull request to clear it.
-  const listed = spawnSync('git', ['ls-files', '--', '*package-lock.json'], {
+  const listed = spawnSync('git', ['ls-files', '--', '*pnpm-lock.yaml'], {
     cwd: repoRoot,
     encoding: 'utf8',
   });
@@ -163,7 +179,7 @@ test('every committed lockfile has a Dependabot entry', async () => {
 
   const dirs = listed.stdout
     .split('\n')
-    .filter((line) => line.endsWith('package-lock.json'))
+    .filter((line) => line.endsWith('pnpm-lock.yaml'))
     .map((line) => (dirname(line) === '.' ? '/' : `/${dirname(line)}`));
   assert.ok(dirs.length > 0, 'no committed lockfile found; the check below would assert nothing');
 

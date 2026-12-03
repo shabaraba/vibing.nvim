@@ -117,8 +117,8 @@ jobs:
                the task itself.
             4. Implement the change.
             5. Verify before creating the PR: run the project's own fast checks relevant to what
-               changed (`npm test`, `npm run check`, `npm run lint` as applicable). Do not run
-               `npm run test:e2e` or `npm run test:eval` — they spend real tokens and are never run
+               changed (`pnpm test`, `pnpm run check`, `pnpm run lint` as applicable). Do not run
+               `pnpm run test:e2e` or `pnpm run test:eval` — they spend real tokens and are never run
                unattended.
             6. When you complete an implementation task, create a pull request using `gh pr create` command
                - Create a descriptive PR title in English using semantic commit format
@@ -138,7 +138,7 @@ jobs:
           # claude-code-review.yml run before #719 fixed the same gap there -- allow the whole set
           # here too rather than whack-a-mole one at a time.
           claude_args: >-
-            --allowed-tools "Read,Edit,Write,Glob,Grep,Agent,ToolSearch,TodoWrite,ReportFindings,ScheduleWakeup,Bash(git:*),Bash(gh:*),Bash(npm:*)"
+            --allowed-tools "Read,Edit,Write,Glob,Grep,Agent,ToolSearch,TodoWrite,ReportFindings,ScheduleWakeup,Bash(git:*),Bash(gh:*),Bash(pnpm:*)"
             ${{ steps.lookup-session.outputs.session_id != '' && format('--resume {0}', steps.lookup-session.outputs.session_id) || '' }}
 
           # Show full output for debugging

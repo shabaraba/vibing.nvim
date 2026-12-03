@@ -26,8 +26,9 @@
     "url": "https://github.com/shabaraba/vibing.nvim/issues"
   },
   "homepage": "https://github.com/shabaraba/vibing.nvim#readme",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "test": "npm run test:lua && npm run test:node && npm run test:mcp && npm run audit:mcp-imports",
+    "test": "pnpm run test:lua && pnpm run test:node && pnpm run test:mcp && pnpm run audit:mcp-imports",
     "test:node": "find tests -name '*.test.mjs' -exec node --test {} +",
     "test:mcp": "node scripts/run-mcp-server-tests.mjs",
     "test:lua": "nvim --headless -u tests/minimal_init.lua -c \"PlenaryBustedDirectory tests/ { minimal_init = 'tests/minimal_init.lua' }\"",
@@ -40,7 +41,7 @@
     "check": "nvim --headless -u NONE -i NONE -l scripts/check-lua.lua",
     "check:lua": "nvim --headless -u NONE -i NONE -l scripts/check-lua.lua lua/vibing/init.lua",
     "check:doc": "nvim --headless -l scripts/check-help.lua",
-    "validate": "npm run check && echo 'All checks passed'",
+    "validate": "pnpm run check && echo 'All checks passed'",
     "format": "prettier --write '**/*.{js,mjs,ts,json,md,yml,yaml}'",
     "format:check": "prettier --check '**/*.{js,mjs,ts,json,md,yml,yaml}'",
     "lint": "eslint '**/*.{js,mjs,ts}'",

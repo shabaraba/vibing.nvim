@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CI's "Run Lua syntax check" step is `npm run check`, and it reads nothing but the exit code.
+ * CI's "Run Lua syntax check" step is `pnpm run check`, and it reads nothing but the exit code.
  *
  * That step spent its whole life unable to fail. `find ... -exec luac -p {} \;` reports the exit
  * status of `find`, not of `luac`, so a Lua file that would not compile printed an error and the

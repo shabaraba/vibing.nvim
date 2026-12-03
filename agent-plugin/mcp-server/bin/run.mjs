@@ -8,7 +8,7 @@
  *
  * For "directory"-source plugin installs, CLAUDE_PLUGIN_ROOT points at the live checkout rather
  * than a per-version cache, so a source update (e.g. a `git pull` outside of build.sh) can leave a
- * stale dist/ behind. A content fingerprint of package.json/package-lock.json/src/ (not just
+ * stale dist/ behind. A content fingerprint of package.json/pnpm-lock.yaml/src/ (not just
  * dist/index.js presence) is used to detect that.
  *
  * **The build does not get to spend the startup deadline.** Claude Code gives a plugin's MCP
@@ -30,7 +30,7 @@
  * - `dist/` holds no finished build -> there is nothing to launch, so build now and hope it fits.
  *   Say so first, over RPC, because this is the case that can still end with no tools.
  *
- * This runs `npm ci`/`npm run build` against whatever is checked out at CLAUDE_PLUGIN_ROOT -- only
+ * This runs `npm install`/`npm run build` against whatever is checked out at CLAUDE_PLUGIN_ROOT -- only
  * add this plugin's marketplace from a source you trust (see the "Trust note" in
  * mcp-server/README.md).
  */
