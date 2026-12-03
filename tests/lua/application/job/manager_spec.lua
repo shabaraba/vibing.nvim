@@ -166,6 +166,13 @@ describe("Neovim-owned background jobs", function()
       Manager.wait({ job_id = started.id, ["until"] = "ready" })
     end)
     spawn.on_exit({ code = 0, signal = 0 })
+    -- Wait for the scheduled finish here. Left pending, it runs inside the next spec's vim.wait,
+    -- after after_each has deleted this chat buffer and tmp_root, and under load it held that
+    -- wait past its bound (the readiness-timeout spec below failed in CI on a PR that touched
+    -- no Lua).
+    assert.is_true(vim.wait(1000, function()
+      return Manager.status({ job_id = started.id }).status == "exited"
+    end))
   end)
 
   it("marks a readiness timeout without pretending the still-running process exited", function()
