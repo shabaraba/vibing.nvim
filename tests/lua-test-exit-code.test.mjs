@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CI's Lua test gate is nothing but the exit code of `npm run test:lua`, so that exit code
+ * CI's Lua test gate is nothing but the exit code of `pnpm run test:lua`, so that exit code
  * is the only thing standing between a broken spec and a green build. These tests pin it.
  *
  * The gate used to grep the output for `Failed : 0` instead. PlenaryBustedDirectory prints
@@ -38,7 +38,7 @@ end)
 const UNLOADABLE_SPEC = `describe("unloadable", function(`;
 
 /**
- * Run the suite over a throwaway directory the same way `npm run test:lua` runs it over
+ * Run the suite over a throwaway directory the same way `pnpm run test:lua` runs it over
  * `tests/`, and return the finished child.
  */
 async function runSuite(specs) {
@@ -57,7 +57,7 @@ async function runSuite(specs) {
         '-c',
         `PlenaryBustedDirectory ${dir} { minimal_init = 'tests/minimal_init.lua' }`,
       ],
-      // `npm run test:node` has no step-level timeout of its own, so bound the child here:
+      // `pnpm run test:node` has no step-level timeout of its own, so bound the child here:
       // a nvim that never exits leaves `status` null, which the assertion below fails on.
       { cwd: repoRoot, encoding: 'utf8', timeout: 120_000 }
     );

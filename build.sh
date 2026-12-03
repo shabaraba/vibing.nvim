@@ -230,12 +230,16 @@ echo "$(command -v "$NODE_EXECUTABLE")" > "${MCP_DIR}/bin/.node-path"
 # more: that path runs under Claude Code's 30s MCP startup deadline.
 readonly NPM_QUIET_FLAGS=(--no-audit --no-fund --silent)
 
+# The repository's lockfiles are pnpm's. Without this, npm writes a package-lock.json that nothing
+# commits and that would change the MCP server's build fingerprint.
+readonly NPM_INSTALL_FLAGS=("${NPM_QUIET_FLAGS[@]}" --no-package-lock)
+
 # Install root dependencies. Nothing at the root is bundled any more -- the only build left is
 # the MCP server's, below, and agent-plugin/mcp-server/package.json declares its own runtime
 # dependencies (#792) rather than relying on this install to hoist them.
 echo "[vibing.nvim] Installing root dependencies..."
 cd "$SCRIPT_DIR"
-npm install "${NPM_QUIET_FLAGS[@]}"
+npm install "${NPM_INSTALL_FLAGS[@]}"
 
 # One-shot cleanup for checkouts that predate the mote removal. The integration is
 # gone (diffs come from a per-request git tree snapshot now), so these downloaded
@@ -246,7 +250,7 @@ rm -f bin/mote-darwin-arm64 bin/mote-darwin-x64 bin/mote-linux-arm64 bin/mote-li
 cd "$MCP_DIR"
 
 echo "[vibing.nvim] Installing MCP server dependencies..."
-npm install "${NPM_QUIET_FLAGS[@]}"
+npm install "${NPM_INSTALL_FLAGS[@]}"
 
 echo "[vibing.nvim] Building TypeScript..."
 npm run build --silent

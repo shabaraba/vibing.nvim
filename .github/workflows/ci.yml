@@ -16,28 +16,31 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '26'
-          cache: 'npm'
+          cache: 'pnpm'
           # Both lockfiles, or the cache key ignores the second tree and a change to the MCP
           # server's dependencies restores a cache that predates it.
           cache-dependency-path: |
-            package-lock.json
-            agent-plugin/mcp-server/package-lock.json
+            pnpm-lock.yaml
+            agent-plugin/mcp-server/pnpm-lock.yaml
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       # agent-plugin/mcp-server is a second, independent dependency tree with its own
       # package.json and lockfile, and its 193 vitest tests were in no gate at all until #790.
       # This install belongs in *this* job rather than a separate one: the suite is driven by
-      # tests/mcp-server-test-gate.test.mjs, which runs inside `npm run test:node`, here. A
+      # tests/mcp-server-test-gate.test.mjs, which runs inside `pnpm run test:node`, here. A
       # separate job would still leave this one needing the install.
       - name: Install MCP server dependencies
         working-directory: agent-plugin/mcp-server
-        run: npm ci
+        run: pnpm install --frozen-lockfile --ignore-workspace
 
       - name: Setup Neovim
         uses: rhysd/action-setup-vim@v1
@@ -56,13 +59,13 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends ripgrep
 
       - name: Run Lua syntax check
-        run: npm run check
+        run: pnpm run check
 
       # doc/*.txt is reachable by no other step: `check` compiles lua/ only, and the
       # prettier/eslint/markdownlint steps do not match `.txt`. This gates the document;
       # tests/help-check.test.mjs gates the checker itself, so neither replaces the other.
       - name: Verify Vim help files
-        run: npm run check:doc
+        run: pnpm run check:doc
 
       # The exit code is the gate — do not parse the output. PlenaryBustedDirectory runs one
       # child Neovim per spec file and already fails the run on a failing assertion, an error,
@@ -73,16 +76,16 @@ jobs:
       # seconds, and plenary already gives up on an individual spec after 50s.
       - name: Run Lua tests
         timeout-minutes: 10
-        run: npm run test:lua
+        run: pnpm run test:lua
 
       - name: Run Node.js tests
-        run: npm run test:node
+        run: pnpm run test:node
 
       # The exit code is the gate, as above. scripts/run-mcp-server-tests.mjs refuses to report
       # success when the dependencies installed two steps up are missing, so a broken install
       # fails here instead of quietly running nothing.
       - name: Run MCP server tests
-        run: npm run test:mcp
+        run: pnpm run test:mcp
 
       # Reads agent-plugin/mcp-server/src as text and checks every non-relative import against
       # package.json's own `dependencies` (#792). No install is required -- that is the point:
@@ -90,10 +93,10 @@ jobs:
       # on disk (the repository root's node_modules, in `zod`'s case), which an install that
       # brings its own copy along cannot reproduce.
       - name: Audit MCP server imports against declared dependencies
-        run: npm run audit:mcp-imports
+        run: pnpm run audit:mcp-imports
 
       - name: Run validation suite
-        run: npm run validate
+        run: pnpm run validate
 
   lint:
     runs-on: ubuntu-latest
@@ -157,35 +160,37 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '26'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Check code formatting
-        run: npm run format:check
+        run: pnpm run format:check
 
       - name: Run ESLint
-        run: npm run lint
+        run: pnpm run lint
 
       - name: Lint Markdown files
-        run: npm run lint:md
+        run: pnpm run lint:md
 
-  # Nothing surveyed npm dependencies for vulnerabilities until #691: there is no scheduled scan,
-  # `npm audit` runs on request only, and both build paths (build.sh, mcp-server/bin/run.mjs) pass
-  # `--silent`, which suppresses the post-install advisory summary. Seven advisories -- four of
-  # them high -- had been open in agent-plugin/mcp-server without ever being printed to anyone.
+  # Nothing surveyed dependencies for vulnerabilities until #691: there is no scheduled scan and
+  # `pnpm audit` runs on request only. Seven advisories -- four of them high -- had been open in
+  # agent-plugin/mcp-server without ever being printed to anyone.
   #
-  # No `npm ci` here on purpose. `npm audit` resolves advisories straight from the lockfile, so
+  # No install here on purpose. `pnpm audit` resolves advisories straight from the lockfile, so
   # this job is two registry round trips rather than two installs, and it cannot be knocked out by
   # an install failure that has nothing to do with dependency health.
   #
   # The directories are not listed in this file. scripts/audit-dependencies.mjs discovers every
-  # committed package-lock.json with `git ls-files`, which is what keeps a newly added third tree
+  # committed pnpm-lock.yaml with `git ls-files`, which is what keeps a newly added third tree
   # from being skipped here in silence; tests/dependency-audit-gate.test.mjs pins that behaviour
   # and the `--audit-level` the script passes. A run finding no lockfile at all fails.
   #
@@ -198,10 +203,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '26'
 
       - name: Audit every committed lockfile
-        run: npm run audit:deps
+        run: pnpm run audit:deps

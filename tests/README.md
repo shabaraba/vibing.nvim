@@ -40,10 +40,10 @@ nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedDirectory tests/ { mi
 nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedFile tests/config_spec.lua"
 ```
 
-### Via npm
+### Via pnpm
 
 ```bash
-npm run test:lua
+pnpm run test:lua
 ```
 
 ## Test Structure

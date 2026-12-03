@@ -12,13 +12,13 @@ harness rather than a vendor CLI and is how local models are run. See
 ## Commands
 
 ```bash
-npm install && ./build.sh   # dependencies, then the MCP server
-npm test                    # test:lua + test:node
-npm run check               # Lua syntax; see also check:doc for doc/*.txt
-npm run lint                # eslint only; lint:md, format and format:check are separate
+pnpm install && ./build.sh   # dependencies, then the MCP server
+pnpm test                    # test:lua + test:node
+pnpm run check               # Lua syntax; see also check:doc for doc/*.txt
+pnpm run lint                # eslint only; lint:md, format and format:check are separate
 ```
 
-`test:e2e`, `test:eval` and `test:perf` spend real tokens and are deliberately outside `npm test`.
+`test:e2e`, `test:eval` and `test:perf` spend real tokens and are deliberately outside `pnpm test`.
 Every script is in `package.json`; for manual testing, load the plugin and run `:VibingChat`.
 
 ## Where Documentation Lives
@@ -74,7 +74,7 @@ If you add a paragraph to `.claude/rules/` explaining _why_, it is in the wrong 
 | `remote-screenshot`             | Showing a UI change from the web container          |
 
 User-facing command, slash command and keybinding documentation is `doc/vibing.txt` — the one
-place, kept honest by `npm run check:doc`. Do not restate it in `.claude/rules/`.
+place, kept honest by `pnpm run check:doc`. Do not restate it in `.claude/rules/`.
 
 ## Repository Layout
 

@@ -5,7 +5,7 @@
  * Without this, run.mjs's self-build check never sees build.sh's `tsc` run
  * as a valid build (that check only writes the fingerprint from run.mjs
  * itself), so the first launch of the plugin-cache's run.mjs re-runs
- * `npm ci` — which deletes and replaces the node_modules symlink build.sh
+ * `npm install` — which can replace the node_modules symlink build.sh
  * set up in the cache with a real copy, defeating the point of the symlink
  * until the next build.sh run re-links it.
  */

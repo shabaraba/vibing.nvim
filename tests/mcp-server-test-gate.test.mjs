@@ -2,8 +2,8 @@
 /**
  * agent-plugin/mcp-server's 193 vitest tests were in no gate at all: `test:node` sweeps the
  * repository root's `tests/` for `*.test.mjs`, and CI only checked that the directory existed
- * (#790). This file pins the gate that now runs them -- `npm run test:mcp` -- the way
- * lua-syntax-gate.test.mjs pins `npm run check`.
+ * (#790). This file pins the gate that now runs them -- `pnpm run test:mcp` -- the way
+ * lua-syntax-gate.test.mjs pins `pnpm run check`.
  *
  * Six things, and the last two are the ones that matter. A gate can be wired up (a), exclude the
  * build output (b), propagate a failure (c) and refuse to run without dependencies (d) while
@@ -99,7 +99,7 @@ test('(a) the root test script runs the MCP server suite', () => {
   assert.match(
     scripts.test,
     /test:mcp/,
-    '`npm test` no longer reaches the MCP server suite -- the #790 state, restored'
+    '`pnpm test` no longer reaches the MCP server suite -- the #790 state, restored'
   );
   assert.match(scripts['test:mcp'], /scripts\/run-mcp-server-tests\.mjs/);
 });

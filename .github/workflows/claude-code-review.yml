@@ -62,8 +62,8 @@ jobs:
             receive that notification, so the run would exit with nothing posted and no comment
             explaining why, exactly like a run that hit `permission_denials`.
 
-            Do not run `npm run test:e2e` or `npm run test:eval` — they spend real tokens and are
-            never run unattended. `npm test`, `npm run check` and `npm run lint` are fine to
+            Do not run `pnpm run test:e2e` or `pnpm run test:eval` — they spend real tokens and are
+            never run unattended. `pnpm test`, `pnpm run check` and `pnpm run lint` are fine to
             validate a fix before pushing it.
 
             After the skill finishes:
@@ -98,7 +98,7 @@ jobs:
           # it the skill silently degrades to a single-pass, unverified review.
           claude_args: >-
             --allowed-tools
-            "Read,Edit,Write,Glob,Grep,Agent,ToolSearch,TodoWrite,ReportFindings,ScheduleWakeup,Bash(git:*),Bash(npm test:*),Bash(npm run check:*),Bash(npm run lint:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            "Read,Edit,Write,Glob,Grep,Agent,ToolSearch,TodoWrite,ReportFindings,ScheduleWakeup,Bash(git:*),Bash(pnpm test:*),Bash(pnpm run check:*),Bash(pnpm run lint:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
 
       # Runs regardless of whether the step above succeeded, so a crashed or timed-out run still
       # gets reflected on the PR instead of leaving "claude:in-review" stuck forever.

@@ -28,7 +28,7 @@ import { computeFingerprint, fingerprintFilePath } from './build-fingerprint.mjs
 import { notifyNvim } from './notify-nvim.mjs';
 
 // Claude Code gives a plugin's MCP server 30s to come up, and this build used to spend that budget
-// before the server was even spawned. `npm ci` defaults to an audit request and a funding request
+// before the server was even spawned. `npm` defaults to an audit request and a funding request
 // against the registry, and revalidates package metadata it already has cached -- so how long it
 // takes depends on the registry rather than on this machine. Measured against the same warm cache
 // on macOS, plain `npm ci` ran 31.1s once and ~1.5s hours later; these flags held it at ~1.3s
@@ -41,7 +41,7 @@ const OFFLINE_FIRST_FLAGS = ['--prefer-offline', '--no-audit', '--no-fund'];
 /**
  * How long the background rebuild waits before touching anything.
  *
- * `npm ci` begins by deleting `node_modules`, and the server it is rebuilding for was spawned out
+ * `npm install` rewrites `node_modules` in place, and the server it is rebuilding for was spawned out
  * of that very tree moments earlier. Node resolves an ES module graph eagerly at startup and this
  * server imports nothing dynamically, so once it is loaded the directory no longer matters -- but
  * that load takes a few hundred milliseconds and npm's own startup is the same order, so racing it
@@ -215,7 +215,7 @@ export function rebuild(mcpDir, { lockWaitMs = 0 } = {}) {
     // rather than silently claimed by this one.
     const fingerprint = computeFingerprint(mcpDir);
     const failure =
-      runNpm(mcpDir, ['ci', ...OFFLINE_FIRST_FLAGS, '--silent']) ??
+      runNpm(mcpDir, ['install', '--no-package-lock', ...OFFLINE_FIRST_FLAGS, '--silent']) ??
       runNpm(mcpDir, ['run', 'build', '--silent', '--', '--outDir', staging]);
     if (failure) return { ok: false, error: failure };
 

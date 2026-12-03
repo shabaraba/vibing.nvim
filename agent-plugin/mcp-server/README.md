@@ -63,11 +63,11 @@ Copilot MCP server when `copilot` is on `PATH`. By hand:
 /plugin marketplace remove vibing
 ```
 
-**Auto-build mechanism:** `mcp-server/bin/run.mjs` hashes `package.json`, `package-lock.json`,
+**Auto-build mechanism:** `mcp-server/bin/run.mjs` hashes `package.json`, `pnpm-lock.yaml`,
 `tsconfig.json`, and everything under `src/` into a fingerprint stored at
 `dist/.build-fingerprint`, and compares it on every launch. To force a rebuild manually, delete
 `dist/.build-fingerprint` (or the whole `dist/` directory) and relaunch, or just run
-`npm ci && npm run build` directly in this directory.
+`npm install && npm run build` directly in this directory.
 
 What it does about a mismatch depends on whether there is anything runnable to fall back on, and
 that distinction is the whole point. Claude Code allows a plugin's MCP server 30 seconds to start;

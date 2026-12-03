@@ -30,9 +30,9 @@
 <!-- Describe how you tested your changes -->
 
 - [ ] Tested locally in Neovim
-- [ ] Ran `npm run validate`
-- [ ] Ran `npm run lint`
-- [ ] Ran `npm run format:check`
+- [ ] Ran `pnpm run validate`
+- [ ] Ran `pnpm run lint`
+- [ ] Ran `pnpm run format:check`
 - [ ] Tested with multiple configurations
 - [ ] Manual testing completed
 

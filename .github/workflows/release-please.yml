@@ -28,21 +28,25 @@ jobs:
           ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Setup pnpm
+        if: ${{ steps.release.outputs.pr }}
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         if: ${{ steps.release.outputs.pr }}
         uses: actions/setup-node@v4
         with:
           node-version: '26'
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Install dependencies
         if: ${{ steps.release.outputs.pr }}
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Format CHANGELOG.md with Prettier
         if: ${{ steps.release.outputs.pr }}
         run: |
-          npm run format
+          pnpm run format
           if [[ -n $(git status --porcelain) ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"

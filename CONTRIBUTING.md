@@ -9,7 +9,7 @@ instructions for contributing.
 
 - Neovim >= 0.8.0
 - Node.js >= 16.0.0
-- npm or yarn
+- pnpm
 - Git
 - Neovim's Lua parser is used for syntax checking; a separate `luac` is not required.
 
@@ -25,13 +25,13 @@ instructions for contributing.
 2. **Install dependencies**
 
    ```bash
-   npm install
+   pnpm install
    ```
 
 3. **Verify installation**
 
    ```bash
-   npm run validate
+   pnpm run validate
    ```
 
 4. **Test the plugin in Neovim**
@@ -70,13 +70,13 @@ instructions for contributing.
 
    ```bash
    # Validate Lua syntax
-   npm run check
+   pnpm run check
 
    # Run the test suites (Lua + Node.js)
-   npm test
+   pnpm test
 
    # Run all checks
-   npm run validate
+   pnpm run validate
    ```
 
 4. **Commit your changes**
@@ -143,7 +143,7 @@ end
 ### Before Submitting
 
 - [ ] Code follows project style
-- [ ] All tests pass (`npm run validate`)
+- [ ] All tests pass (`pnpm run validate`)
 - [ ] Documentation updated if needed
 - [ ] Commit messages follow convention
 - [ ] No unrelated changes included
@@ -179,7 +179,7 @@ Users requested ability to define their own chat commands
 
 - Tested with custom /greet command
 - Verified existing commands still work
-- Ran npm run validate
+- Ran pnpm run validate
 
 fixes #42
 ```
@@ -229,8 +229,8 @@ Test your changes thoroughly:
 Currently, we have basic checks:
 
 ```bash
-npm test        # Lua (plenary) + Node.js test suites
-npm run check   # Lua syntax validation
+pnpm test        # Lua (plenary) + Node.js test suites
+pnpm run check   # Lua syntax validation
 ```
 
 ## 📚 Documentation

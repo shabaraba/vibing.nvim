@@ -74,8 +74,8 @@ Please provide:
 
 - Use the latest stable version of vibing.nvim
 - Monitor for security updates
-- Update dependencies regularly (`npm update`)
-- Run `npm audit` to check for vulnerabilities
+- Update dependencies regularly (`pnpm update`)
+- Run `pnpm audit` to check for vulnerabilities
 
 ### Neovim Security
 
