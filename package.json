@@ -59,10 +59,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.6",
-    "eslint": "^10.14.0",
-    "markdownlint-cli": "^0.50.0",
-    "prettier": "^3.9.10",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "markdownlint-cli": "^0.50.1",
+    "prettier": "^3.10.1",
     "typescript": "^7.0.2"
   }
 }
