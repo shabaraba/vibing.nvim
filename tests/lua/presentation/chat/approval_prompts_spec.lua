@@ -891,6 +891,7 @@ describe("several approval prompts at once", function()
       assert.is_true(ok)
 
       assert.is_nil(Pending.get("req-1"), "a cancelled turn's hooks must not be left waiting")
+      assert.is_nil(chat_buf:get_stop_reason(), "nothing is waiting any more")
       assert.same({ "release", "stop" }, order, "a stopped CLI can no longer stop waiting")
     end)
 
