@@ -113,6 +113,14 @@
   defaults to `true`: it spends no tokens, and a warning about a change you cannot otherwise see is
   useless if it is off until you ask for it. Set it to `false` to stop the warning and its probe.
 
+## 6.3.0 (2026-12-05)
+
+## What's Changed
+* feat(integrations): show chat status marks in the pile.nvim sidebar by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/969
+
+
+**Full Changelog**: https://github.com/shabaraba/vibing.nvim/compare/v6.2.0...v6.3.0
+
 ## 6.2.0 (2026-12-04)
 
 ## What's Changed
