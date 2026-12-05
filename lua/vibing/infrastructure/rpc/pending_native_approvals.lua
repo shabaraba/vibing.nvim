@@ -79,6 +79,11 @@ function M.forget(request_id)
   end
   pending[request_id] = nil
   stop_timer(entry)
+  if entry.chat_bufnr then
+    pcall(function()
+      require("vibing.integrations.pile").sync(entry.chat_bufnr)
+    end)
+  end
   return true
 end
 

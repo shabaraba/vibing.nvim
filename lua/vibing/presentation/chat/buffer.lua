@@ -11,6 +11,12 @@ local TurnRegistry = require("vibing.infrastructure.adapter.modules.turn_registr
 local KeymapHandler = require("vibing.presentation.chat.modules.keymap_handler")
 local Fs = require("vibing.core.utils.fs")
 
+local function sync_pile_marks(bufnr)
+  if bufnr then
+    require("vibing.integrations.pile").sync(bufnr)
+  end
+end
+
 ---@class Vibing.ChatBuffer
 ---@field buf number?
 ---@field win number?
@@ -174,6 +180,10 @@ function ChatBuffer:_release_blocked_prompts(template)
   if released > 0 then
     self:_recycle_prompt_section()
     self:_clear_pending_choices()
+    if self._stop_reason == "waiting_approval" then
+      self._stop_reason = nil
+    end
+    sync_pile_marks(self.buf)
   end
   return released
 end
@@ -525,6 +535,7 @@ end
 ---`add_user_section` ラッパーで分かるが、**なぜ**止まったかはそこからは見えない
 function ChatBuffer:mark_turn_error()
   self._stop_reason = "error"
+  sync_pile_marks(self.buf)
 end
 
 ---直前のターンが止まった理由。実行中かどうかは含まない（`chat_status` が先に
@@ -1382,6 +1393,7 @@ function ChatBuffer:start_response()
   -- 探し直すと本文中の `## Assistant` を拾う（`streaming_handler.stamp_response_end`）
   self._assistant_header_line = StreamingHandler.start_response(self.buf)
   self._stop_attempt_line = nil
+  sync_pile_marks(self.buf)
 end
 
 ---バッファリングされたチャンクをフラッシュ
@@ -1739,16 +1751,20 @@ function ChatBuffer:insert_approval_request(tool, input, options, hook_request_i
     request_id = hook_request_id,
   }
 
+  local replaced = false
   for index, existing in ipairs(self._pending_approvals) do
     if existing.request_id == entry.request_id then
       self._pending_approvals[index] = entry
-      self._stop_reason = "waiting_approval"
-      return
+      replaced = true
+      break
     end
   end
+  if not replaced then
+    table.insert(self._pending_approvals, entry)
+  end
 
-  table.insert(self._pending_approvals, entry)
   self._stop_reason = "waiting_approval"
+  sync_pile_marks(self.buf)
 end
 
 ---この承認は期限切れになった、と印を付ける

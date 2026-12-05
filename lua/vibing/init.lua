@@ -215,6 +215,8 @@ function M.setup(opts)
   -- チャットコマンド初期化
   require("vibing.application.chat").setup()
 
+  require("vibing.integrations.pile").setup()
+
   -- カスタムコマンド（.claude/commands/*.md）はここでは読まない。
   -- commands.lua が初回利用時にスキャンする（理由は同ファイルの ensure_custom_loaded 参照）。
 

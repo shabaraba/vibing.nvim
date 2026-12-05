@@ -86,7 +86,7 @@ local M = {}
 ---@field keymaps table<string, string>
 ---@field permissions Vibing.PermissionsConfig
 ---@field automation table Limit handling and orchestration.
----@field integrations table Neovim, plugins and DAP.
+---@field integrations table Neovim, plugins, DAP and pile.
 
 M.defaults = {
   ai = {
@@ -158,6 +158,7 @@ M.defaults = {
     nvim = { enabled = true, port = 9876 },
     plugins = { self = true, project_dir = ".vibing/plugins", extra = {} },
     dap = { enabled = false, auto_analyze_on_error = true, auto_analyze_on_breakpoint = false },
+    pile = { enabled = true },
   },
 }
 
