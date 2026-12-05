@@ -25,19 +25,19 @@ describe("pile integration", function()
 
   local function with_fake_api()
     local api = fake_api()
-    package.loaded["pile.api"] = api
+    package.loaded["pile"] = api
     local pile = load()
     pile.setup()
     return api, pile
   end
 
   before_each(function()
-    original_loaded_api = package.loaded["pile.api"]
+    original_loaded_api = package.loaded["pile"]
     original_loaded_status = package.loaded["vibing.presentation.chat.modules.chat_status"]
-    original_preload_api = package.preload["pile.api"]
+    original_preload_api = package.preload["pile"]
 
-    package.loaded["pile.api"] = nil
-    package.preload["pile.api"] = function()
+    package.loaded["pile"] = nil
+    package.preload["pile"] = function()
       error("pile.nvim is not installed")
     end
     package.loaded["vibing.integrations.pile"] = nil
@@ -51,16 +51,16 @@ describe("pile integration", function()
   end)
 
   after_each(function()
-    package.loaded["pile.api"] = original_loaded_api
+    package.loaded["pile"] = original_loaded_api
     package.loaded["vibing.presentation.chat.modules.chat_status"] = original_loaded_status
-    package.preload["pile.api"] = original_preload_api
+    package.preload["pile"] = original_preload_api
     package.loaded["vibing.integrations.pile"] = nil
     pcall(vim.api.nvim_del_augroup_by_name, "VibingPileIntegration")
     Config.setup({})
   end)
 
-  it("does nothing when pile.api is unavailable", function()
-    assert.is_false(pcall(require, "pile.api"))
+  it("does nothing when pile is unavailable", function()
+    assert.is_false(pcall(require, "pile"))
     local pile = load()
 
     assert.has_no.errors(function()
@@ -69,9 +69,9 @@ describe("pile integration", function()
     end)
   end)
 
-  it("ignores an older pile.api without the mark functions", function()
+  it("ignores an older pile without the mark functions", function()
     local registered = false
-    package.loaded["pile.api"] = {
+    package.loaded["pile"] = {
       register_mark_provider = function()
         registered = true
       end,
@@ -96,7 +96,7 @@ describe("pile integration", function()
     api.register_mark_provider = function()
       return false, "the name is reserved"
     end
-    package.loaded["pile.api"] = api
+    package.loaded["pile"] = api
     local pile = load()
     pile.setup()
     statuses[vim.api.nvim_create_buf(false, true)] = "error"
@@ -174,6 +174,26 @@ describe("pile integration", function()
     assert.same(pile.MARKS.error, api.entry.fn({ buf = bufnr }))
   end)
 
+  it("re-syncs a chat when the CLI resolves its own approval request", function()
+    local api, pile = with_fake_api()
+    local Native = require("vibing.infrastructure.rpc.pending_native_approvals")
+    local bufnr = vim.api.nvim_create_buf(false, true)
+
+    statuses[bufnr] = "waiting_approval"
+    pile.sync(bufnr)
+    Native.open({
+      request_id = "req-pile",
+      chat_bufnr = bufnr,
+      respond = function() end,
+      refusal = "decline",
+    })
+    statuses[bufnr] = "responding"
+
+    assert.is_true(Native.forget("req-pile"))
+
+    assert.same(pile.MARKS.responding, api.entry.fn({ buf = bufnr }))
+  end)
+
   it("forgets unloaded and deleted buffers", function()
     local api, pile = with_fake_api()
     local unloaded = vim.api.nvim_create_buf(false, true)
@@ -191,7 +211,7 @@ describe("pile integration", function()
   it("registers nothing when integrations.pile.enabled is false", function()
     Config.setup({ integrations = { pile = { enabled = false } } })
     local api = fake_api()
-    package.loaded["pile.api"] = api
+    package.loaded["pile"] = api
     load().setup()
     assert.is_nil(api.entry)
   end)

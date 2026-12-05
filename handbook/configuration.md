@@ -2140,8 +2140,8 @@ uninvited. See `.claude/rules/features.md` → "Debugger Analysis".
 
 With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, a chat buffer is marked in its
 sidebar while the chat is responding, waiting for a tool approval, or stopped on an error. An idle
-chat has no mark. Matching is by feature: a missing `pile.api`, or one without the three mark
-functions, is ignored silently.
+chat has no mark. Matching is by feature: a missing `pile`, or one without the three mark
+functions (`register_mark_provider`, `unregister_mark_provider`, `refresh`), is ignored silently.
 
 ```lua
 integrations = {

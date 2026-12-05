@@ -14,7 +14,7 @@ local state = {}
 local registered_api = nil
 
 local function pile_api()
-  local ok, api = pcall(require, "pile.api")
+  local ok, api = pcall(require, "pile")
   if not ok or type(api) ~= "table" then
     return nil
   end
