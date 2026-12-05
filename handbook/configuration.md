@@ -38,6 +38,7 @@ Protected harness environment variables cannot be overwritten.
 - [Language](#language)
 - [Project System Prompt](#project-system-prompt)
 - [Debugger (nvim-dap)](#debugger-nvim-dap)
+- [Sidebar Marks (pile.nvim)](#sidebar-marks-pilenvim)
 - [Daily Summary](#daily-summary)
 
 ## Defaults at a Glance
@@ -154,6 +155,9 @@ require("vibing").setup({
     nvim = {
       enabled = true,
       port = 9876,
+    },
+    pile = {
+      enabled = true,
     },
     plugins = {
       extra = {},
@@ -2131,6 +2135,21 @@ without it, both commands and all `nvim_dap_*` tools say so rather than failing.
 What gets sent is only the request — never a dump of the stack and variables. The agent pulls
 whatever depth it needs through the tools, so a large object graph never lands in the prompt
 uninvited. See `.claude/rules/features.md` → "Debugger Analysis".
+
+## Sidebar Marks (pile.nvim)
+
+With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, a chat buffer is marked in its
+sidebar while the chat is responding, waiting for a tool approval, or stopped on an error. An idle
+chat has no mark. Matching is by feature: a missing `pile.api`, or one without the three mark
+functions, is ignored silently.
+
+```lua
+integrations = {
+  pile = {
+    enabled = true, -- set false to register no mark provider
+  },
+},
+```
 
 ## Daily Summary
 

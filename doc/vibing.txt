@@ -56,6 +56,8 @@ Features:~
 Optional:~
 • oil.nvim — |:VibingContext| with no argument picks up the file under the
   cursor in an oil buffer
+• pile.nvim — marks a chat buffer in its sidebar while the chat is responding,
+  waiting for a tool approval, or stopped on an error
 • plenary.nvim — required only to run the test suite
 
 ==============================================================================
@@ -161,6 +163,9 @@ actually tend to change: >lua
 The permissions above are only a starting point for new chat files. What
 gets enforced at runtime is the permission block in each chat file's own
 frontmatter — see |vibing-chat-file|.
+
+Optional integrations live under `integrations` (nvim-dap, pile.nvim sidebar
+marks, plugin directories).
 
 For the full list — window details, UI and tool markers, diff backends,
 granular permission rules, MCP, Node.js executable, auto-resume on usage
