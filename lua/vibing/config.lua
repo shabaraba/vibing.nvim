@@ -158,7 +158,7 @@ M.defaults = {
     nvim = { enabled = true, port = 9876 },
     plugins = { self = true, project_dir = ".vibing/plugins", extra = {} },
     dap = { enabled = false, auto_analyze_on_error = true, auto_analyze_on_breakpoint = false },
-    pile = { enabled = true },
+    pile = { enabled = true, worktree_groups = true },
   },
 }
 
