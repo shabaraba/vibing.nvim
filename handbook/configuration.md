@@ -2146,10 +2146,29 @@ functions (`register_mark_provider`, `unregister_mark_provider`, `refresh`), is 
 ```lua
 integrations = {
   pile = {
-    enabled = true, -- set false to register no mark provider
+    enabled = true, -- set false to register no mark provider and no worktree groups
+    worktree_groups = true, -- set false to leave worktree chats out of pile groups
   },
 },
 ```
+
+### Worktree groups
+
+A chat whose `working_dir` is a worktree under `.vibing/worktrees/<branch>/` is put in a pile group
+(a tab) named `<branch>`. The group is created on the first such chat and reused by the next ones,
+so two chats on one worktree make one group. Files a turn of that chat changed inside the worktree
+are added to the same group (deleted files are skipped).
+
+The group is created with `focus = false`, so the current tab, buffer and layout stay as they are.
+A chat is put in its group when it opens and when a turn ends, which is how a chat that enters a
+worktree mid-conversation (`working_dir` written at the end of the turn) joins. Matching is by
+feature: a missing `pile`, or one without `create_group`, `find_group` and `add_to_group`, is
+ignored silently. When a `pile` that has them answers a call with an error (for example a refused
+`create_group`), a warning with pile's message is shown once per message.
+
+A chat is never taken out of a group: one whose `working_dir` moves to another
+worktree joins the new group and stays in the old one, and nothing is removed when the chat or the
+worktree goes away.
 
 ## Daily Summary
 

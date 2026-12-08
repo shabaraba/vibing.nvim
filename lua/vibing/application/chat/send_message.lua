@@ -887,6 +887,8 @@ end
 function M._emit_diff_output(callbacks, base_dir, files, abs_files, patch_content, turn_id)
   if #files > 0 then
     BufferReload.reload_files(abs_files)
+    local chat_bufnr = callbacks.get_bufnr and callbacks.get_bufnr()
+    pcall(require("vibing.integrations.pile_worktree_groups").add_files, chat_bufnr, abs_files)
     callbacks.append_chunk("\n\n### Modified Files\n\n" .. M._summary_line(files) .. "\n")
   end
 

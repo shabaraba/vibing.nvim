@@ -57,7 +57,8 @@ Optional:~
 • oil.nvim — |:VibingContext| with no argument picks up the file under the
   cursor in an oil buffer
 • pile.nvim — marks a chat buffer in its sidebar while the chat is responding,
-  waiting for a tool approval, or stopped on an error
+  waiting for a tool approval, or stopped on an error; groups a chat working
+  in a git worktree, and the files it changes, under the branch name
 • plenary.nvim — required only to run the test suite
 
 ==============================================================================
