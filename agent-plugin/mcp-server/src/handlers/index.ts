@@ -13,6 +13,7 @@ import * as jobs from './jobs.js';
 import * as sessions from './sessions.js';
 import * as permission from './permission.js';
 import * as prompts from './prompts.js';
+import * as pile from './pile.js';
 
 export const handlers: Record<string, (args: any) => Promise<any>> = {
   nvim_session_search: sessions.handleSessionSearch,
@@ -83,4 +84,8 @@ export const handlers: Record<string, (args: any) => Promise<any>> = {
   // Prompts the model raises as queued tool calls; the call returns before the user answers
   nvim_ask_question: prompts.handleAskQuestion,
   nvim_request_approval: prompts.handleRequestApproval,
+
+  // pile.nvim groups
+  nvim_pile_groups: pile.handlePileGroups,
+  nvim_pile_set_group: pile.handlePileSetGroup,
 };

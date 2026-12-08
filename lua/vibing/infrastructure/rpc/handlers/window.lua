@@ -1,3 +1,5 @@
+local pile = require("vibing.infrastructure.rpc.handlers.pile")
+
 local M = {}
 
 -- Returns a list of Neovim windows with identifying and layout metadata.
@@ -12,15 +14,17 @@ local M = {}
 --   `col` (number) – window column position (or 0),
 --   `relative` (string) – relative positioning mode (empty string for no relative),
 --   `is_current` (boolean) – `true` if the window is the current window, `false` otherwise,
---   `is_floating` (boolean) – `true` if the window is a floating window, `false` otherwise.
+--   `is_floating` (boolean) – `true` if the window is a floating window, `false` otherwise,
+--   `pile_color` (string, optional) – pile.nvim's "#RRGGBB" window colour; absent without pile.
 function M.list_windows(params)
   local wins = {}
   local current_win = vim.api.nvim_get_current_win()
+  local pile_color = pile.window_color_lookup()
   for _, info in ipairs(vim.fn.getwininfo()) do
     local winnr = info.winid
     local bufnr = info.bufnr
     local config = vim.api.nvim_win_get_config(winnr)
-    table.insert(wins, {
+    local entry = {
       winnr = winnr,
       bufnr = bufnr,
       buffer_name = vim.api.nvim_buf_get_name(bufnr),
@@ -32,7 +36,9 @@ function M.list_windows(params)
       relative = config.relative or "",
       is_current = winnr == current_win,
       is_floating = config.relative ~= "",
-    })
+    }
+    entry.pile_color = pile_color and pile_color(winnr) or nil
+    table.insert(wins, entry)
   end
   return wins
 end

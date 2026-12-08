@@ -107,25 +107,88 @@ describe("pile integration", function()
     assert.equals(0, api.refreshes)
   end)
 
-  it("marks a chat only while it is responding, waiting or failed", function()
+  it("marks a chat in every status, idle included", function()
     local api, pile = with_fake_api()
     local bufnr = vim.api.nvim_create_buf(false, true)
-    local marks = {
-      responding = pile.MARKS.responding,
-      waiting_approval = pile.MARKS.waiting_approval,
-      error = pile.MARKS.error,
-    }
-    for status, mark in pairs(marks) do
+    for _, status in ipairs({ "idle", "responding", "waiting_approval", "asked_question", "error" }) do
       statuses[bufnr] = status
       pile.sync(bufnr)
-      assert.same(mark, api.entry.fn({ buf = bufnr }))
+      assert.is_not_nil(pile.MARKS[status])
+      assert.same(pile.MARKS[status], api.entry.fn({ buf = bufnr }))
     end
+    assert.same({ text = "○", hl = "Comment" }, pile.MARKS.idle)
+  end)
 
-    for _, status in ipairs({ "idle", "asked_question" }) do
-      statuses[bufnr] = status
-      pile.sync(bufnr)
-      assert.is_nil(api.entry.fn({ buf = bufnr }))
+  it("marks nothing for a buffer that is not a chat", function()
+    local api, pile = with_fake_api()
+    local bufnr = vim.api.nvim_create_buf(false, true)
+
+    pile.sync(bufnr)
+    assert.is_nil(api.entry.fn({ buf = bufnr }))
+
+    statuses[bufnr] = "idle"
+    pile.sync(bufnr)
+    statuses[bufnr] = nil
+    pile.sync(bufnr)
+    assert.is_nil(api.entry.fn({ buf = bufnr }))
+  end)
+
+  it("hides the idle mark when marks.idle is false, and only that one", function()
+    Config.setup({ integrations = { pile = { marks = { idle = false } } } })
+    local api, pile = with_fake_api()
+    local bufnr = vim.api.nvim_create_buf(false, true)
+
+    statuses[bufnr] = "idle"
+    pile.sync(bufnr)
+    assert.is_nil(api.entry.fn({ buf = bufnr }))
+
+    statuses[bufnr] = "error"
+    pile.sync(bufnr)
+    assert.same(pile.MARKS.error, api.entry.fn({ buf = bufnr }))
+  end)
+
+  it("lets the configuration override the idle mark", function()
+    Config.setup({ integrations = { pile = { marks = { idle = { text = "-", hl = "NonText" } } } } })
+    local api, pile = with_fake_api()
+    local bufnr = vim.api.nvim_create_buf(false, true)
+
+    statuses[bufnr] = "idle"
+    pile.sync(bufnr)
+    assert.same({ text = "-", hl = "NonText" }, api.entry.fn({ buf = bufnr }))
+  end)
+
+  it("rejects a mark that is neither a table nor false", function()
+    assert.has_error(function()
+      Config.setup({ integrations = { pile = { marks = { idle = true } } } })
+    end)
+  end)
+
+  it("uses a glyph that is neither pile's modified dot nor a git letter", function()
+    local _, pile = with_fake_api()
+    local seen = {}
+    for _, mark in pairs(pile.MARKS) do
+      assert.is_not.equals("●", mark.text)
+      assert.is_not.equals("?", mark.text)
+      assert.equals(1, vim.fn.strdisplaywidth(mark.text))
+      assert.is_nil(seen[mark.text])
+      seen[mark.text] = true
     end
+  end)
+
+  it("lets the configuration override a mark's text and highlight", function()
+    Config.setup({
+      integrations = { pile = { marks = { responding = { text = "R", hl = "Title" }, error = { hl = "ErrorMsg" } } } },
+    })
+    local api, pile = with_fake_api()
+    local bufnr = vim.api.nvim_create_buf(false, true)
+
+    statuses[bufnr] = "responding"
+    pile.sync(bufnr)
+    assert.same({ text = "R", hl = "Title" }, api.entry.fn({ buf = bufnr }))
+
+    statuses[bufnr] = "error"
+    pile.sync(bufnr)
+    assert.same({ text = pile.MARKS.error.text, hl = "ErrorMsg" }, api.entry.fn({ buf = bufnr }))
   end)
 
   it("asks pile to redraw only when the mark changes", function()

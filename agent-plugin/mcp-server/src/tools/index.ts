@@ -13,6 +13,7 @@ import { jobTools } from './jobs.js';
 import { sessionTools } from './sessions.js';
 import { permissionTools } from './permission.js';
 import { promptTools } from './prompts.js';
+import { pileTools } from './pile.js';
 
 export const allTools = [
   ...bufferTools,
@@ -30,4 +31,5 @@ export const allTools = [
   ...sessionTools,
   ...permissionTools,
   ...promptTools,
+  ...pileTools,
 ];

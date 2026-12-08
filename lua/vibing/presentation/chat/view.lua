@@ -7,6 +7,10 @@ local ChatBuffer = require("vibing.presentation.chat.buffer")
 local FileBuffer = require("vibing.core.utils.file_buffer")
 local notify = require("vibing.core.utils.notify")
 
+local function sync_pile_marks(bufnr)
+  require("vibing.integrations.pile").sync(bufnr)
+end
+
 ---現在アクティブなチャットバッファ（:VibingChatで作成）
 ---@type Vibing.ChatBuffer?
 M._current_buffer = nil
@@ -138,6 +142,7 @@ function M.render(session, position, opts)
   -- ファイル内容読み込み後にチャットバッファ設定を適用（wrap設定、補完、autocmdなど）
   -- これによりftpluginによる上書きを防ぐ
   M._apply_chat_buffer_settings(chat_buf.buf)
+  sync_pile_marks(chat_buf.buf)
 
   return chat_buf
 end
@@ -248,6 +253,7 @@ function M.attach_to_buffer(bufnr, file_path)
   M._apply_chat_buffer_settings(bufnr)
 
   M._attached_buffers[bufnr] = chat_buf
+  sync_pile_marks(bufnr)
   return chat_buf
 end
 
@@ -322,6 +328,8 @@ function M._apply_chat_buffer_settings(bufnr)
       desc = "Clear chat buffer cache after write",
     })
   end
+
+  require("vibing.integrations.pile_worktree_groups").sync_later(bufnr)
 
   -- BufUnloadでのクリーンアップ
   local cleanup_group = vim.api.nvim_create_augroup("vibing_cleanup_" .. bufnr, { clear = true })
