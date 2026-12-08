@@ -329,6 +329,8 @@ function M._apply_chat_buffer_settings(bufnr)
     })
   end
 
+  require("vibing.integrations.pile_worktree_groups").sync_later(bufnr)
+
   -- BufUnloadでのクリーンアップ
   local cleanup_group = vim.api.nvim_create_augroup("vibing_cleanup_" .. bufnr, { clear = true })
   vim.api.nvim_create_autocmd("BufUnload", {

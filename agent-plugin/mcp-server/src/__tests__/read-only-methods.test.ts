@@ -68,6 +68,7 @@ const STATE_CHANGING_METHODS = [
   'job_stop',
   'load_buffer',
   'permission_prompt',
+  'pile_set_group',
   'send_message',
   'set_cursor_position',
   'set_qflist',

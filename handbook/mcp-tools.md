@@ -109,6 +109,11 @@ Prefix each with whichever form matches how the server was registered (see above
 - **External sessions**: `nvim_session_search`, `nvim_session_read` (local JSONL logs;
   independent of Neovim RPC)
 - **Quickfix**: `nvim_set_qflist` (pushes a new list; the previous one survives under `:colder`)
+- **pile.nvim**: `nvim_pile_groups` (the sidebar's groups, same order and names; read) and
+  `nvim_pile_set_group` (create a group, or make the group of that name hold exactly the given
+  files; write, focus stays put unless `focus: true`). Both fail with a reason when pile.nvim is
+  missing or too old. `nvim_list_windows` adds `pile_color` (`"#RRGGBB"`) to a window when pile
+  has one; it is absent with the sidebar closed, and without pile the result is unchanged
 - **Debugger**: `nvim_dap_inspect` (`what`: `state` / `stack_trace` / `variables`),
   `nvim_dap_set_breakpoint`, `nvim_dap_evaluate` (nvim-dap is optional — every one of these
   reports it as missing rather than failing)

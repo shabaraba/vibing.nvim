@@ -3,7 +3,9 @@ import { withRpcPort } from './common.js';
 export const windowTools = [
   {
     name: 'nvim_list_windows',
-    description: 'List all windows with their properties',
+    description:
+      'List all windows with their properties. With pile.nvim, each window also has pile_color, ' +
+      'the "#RRGGBB" colour pile shows for it (absent when pile is missing or the sidebar is closed), so a request like \'the red window\' can be matched.',
     inputSchema: {
       type: 'object' as const,
       properties: withRpcPort({}),
