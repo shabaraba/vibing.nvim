@@ -72,6 +72,7 @@ local M = {}
 ---@field default_deny_rules boolean
 ---@field approval_wait_sec number
 ---@field delegated_approval boolean|"scoped"
+---@field trust_background_jobs boolean
 ---@class Vibing.McpConfig
 ---@field enabled boolean
 ---@field port integer
@@ -137,6 +138,7 @@ M.defaults = {
     default_deny_rules = true,
     approval_wait_sec = 900,
     delegated_approval = false,
+    trust_background_jobs = false,
   },
   automation = {
     stall = { timeout_sec = 600 },

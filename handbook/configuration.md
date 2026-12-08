@@ -184,6 +184,7 @@ require("vibing").setup({
     deny = { "Bash" },
     mode = "acceptEdits",
     rules = {},
+    trust_background_jobs = false,
   },
   ui = {
     diff = {
@@ -1876,6 +1877,24 @@ Known gaps — these are a safety net, not a sandbox:
 The point is that the boundary is drawn in the environment rather than in an approval prompt:
 prompts are approved reflexively most of the time, so they are a last line of defence, not the
 primary one.
+
+## Starting Background Jobs Without a Prompt
+
+```lua
+permissions = {
+  trust_background_jobs = true, -- default false
+}
+```
+
+`nvim_job_start` is judged as `Bash`, so with `Bash` outside the allow list every job asks. With
+this on, a job skips the `Bash` allow-list and ask-list check and is allowed.
+
+- The `Bash` deny list, the deny rules (including the bundled destructive-command rules) and the
+  detach check (`&`, `nohup`, `setsid`, `disown`) still run first and still refuse.
+- `nvim_execute` of a shell Ex command (`:!ls`) is not covered; it keeps following the `Bash` rules.
+- It does not widen an exclusive tool set a background agent was given.
+- A job can run any program, so this is a grant of arbitrary command execution limited only by the
+  deny rules above. Leave it off unless prompts for jobs are the thing in your way.
 
 ## How Long an Approval Prompt Stays Open
 

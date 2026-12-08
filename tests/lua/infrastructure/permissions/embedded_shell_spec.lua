@@ -164,4 +164,55 @@ describe("shell commands through nvim_execute and nvim_job_start", function()
     }
     assert.equals("deny", decide(JOB, job({ "npm", "test" }), exclusive).behavior)
   end)
+
+  describe("trust_background_jobs", function()
+    local function trusted(overrides)
+      return vim.tbl_extend("force", NPM_ONLY, { trust_background_jobs = true }, overrides or {})
+    end
+
+    it("leaves nvim_job_start judged as Bash while the option is off", function()
+      assert.equals("deny", decide(JOB, job({ "git", "status" }), NPM_ONLY).behavior)
+    end)
+
+    it("allows a job the Bash allow list does not cover", function()
+      assert.equals("allow", decide(JOB, job({ "git", "status" }), trusted()).behavior)
+    end)
+
+    it("allows a job instead of asking when Bash is not allowed in default mode", function()
+      local ask_mode = { denied_tools = {}, allowed_tools = { "Read" }, permission_mode = "default" }
+      assert.equals("ask", decide(JOB, job({ "git", "status" }), ask_mode).behavior)
+      ask_mode.trust_background_jobs = true
+      assert.equals("allow", decide(JOB, job({ "git", "status" }), ask_mode).behavior)
+    end)
+
+    it("still applies the Bash deny list and deny rules", function()
+      assert.equals("deny", decide(JOB, job({ "git", "status" }), trusted({ denied_tools = { "Bash" } })).behavior)
+      assert.equals(
+        "deny",
+        decide(JOB, job({ "git", "push", "origin" }), trusted({ denied_tools = { "Bash(git push:*)" } })).behavior
+      )
+      assert.equals(
+        "deny",
+        decide(
+          JOB,
+          job({ "git", "push", "origin" }),
+          trusted({
+            permission_rules = { { tools = { "Bash" }, patterns = { "git push" }, action = "deny" } },
+          })
+        ).behavior
+      )
+    end)
+
+    it("still refuses detaching a child", function()
+      assert.equals("deny", decide(JOB, job({ "nohup", "npm", "run", "dev" }), trusted()).behavior)
+    end)
+
+    it("does not extend to the shell reached through nvim_execute", function()
+      assert.equals("deny", decide(EXECUTE, { command = "!ls" }, trusted()).behavior)
+    end)
+
+    it("does not override the exclusive tool set", function()
+      assert.equals("deny", decide(JOB, job({ "npm", "test" }), trusted({ exclusive_tools = { "Grep" } })).behavior)
+    end)
+  end)
 end)
