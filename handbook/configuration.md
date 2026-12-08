@@ -2169,14 +2169,36 @@ integrations = {
 },
 ```
 
+### Adding sidebar buffers to the chat context
+
+The same integration registers a pile sidebar action, `vibing.add-context`, that adds the buffer
+under the cursor, the visually selected buffers, or — on a header line — the whole group to the chat
+context, like `:VibingContext`. Buffers with no readable file (scratch buffers, the chat buffer
+itself) are skipped and named in a warning. A `pile` without `register_action` /
+`unregister_action` is ignored silently.
+
+```lua
+integrations = {
+  pile = {
+    context = {
+      keys = "gC", -- one key; false maps nothing
+    },
+  },
+},
+```
+
+`integrations.pile.enabled = false` also turns this off. The key can instead be changed from pile's
+side with its `actions` option, under the name `vibing.add-context`. A key the sidebar already uses
+(`dd`, `p`, `<CR>` ...) keeps its built-in meaning, so choose another.
+
 ### Opening a turn's files as a group
 
 `:VibingPileModifiedFiles` is the only entry point: no keymap, no automatic tab. The file list comes
 from the `Diff:` patch of the turn under the cursor (else the chat's last turn, which the
 notification states), not from the `### Modified Files` line, which names only the first three
-files. The group is `vibing: <chat file
-stem>`, created with `focus = false`. A second run finds it by name and adds, removes and reorders
-(add first, so the group never empties) rather than creating a tab. It needs `create_group`,
+files. The group is `vibing: <chat file stem>`, created with `focus = false`. A second run finds it
+by name and adds, removes and reorders (add first, so the group never empties) rather than creating
+a tab. It needs `create_group`,
 `find_group`, `add_to_group`, `remove_from_group`, `set_group_order` and `get_groups`; otherwise the
 command notifies and does nothing. `integrations.pile.enabled = false` stops it too, with a notification.
 The name is checked against an in-process registry of which chat file owns which name: a second

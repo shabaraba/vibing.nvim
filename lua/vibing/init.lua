@@ -216,6 +216,7 @@ function M.setup(opts)
   require("vibing.application.chat").setup()
 
   require("vibing.integrations.pile").setup()
+  require("vibing.integrations.pile_context").setup()
   require("vibing.integrations.pile_worktree_groups").setup()
 
   -- カスタムコマンド（.claude/commands/*.md）はここでは読まない。

@@ -158,7 +158,7 @@ M.defaults = {
     nvim = { enabled = true, port = 9876 },
     plugins = { self = true, project_dir = ".vibing/plugins", extra = {} },
     dap = { enabled = false, auto_analyze_on_error = true, auto_analyze_on_breakpoint = false },
-    pile = { enabled = true, marks = {}, worktree_groups = true },
+    pile = { enabled = true, marks = {}, context = { keys = "gC" }, worktree_groups = true },
   },
 }
 
@@ -259,6 +259,7 @@ schema.permissions.rules = list({
 schema.integrations.plugins.self = "boolean"
 schema.integrations.plugins.project_dir = path_or_false
 schema.integrations.plugins.extra = list(nonempty)
+schema.integrations.pile.context.keys = path_or_false
 schema.integrations.nvim.port = number(1, true)
 schema.integrations.pile.marks = {}
 for _, status in ipairs({ "idle", "responding", "waiting_approval", "asked_question", "error" }) do
