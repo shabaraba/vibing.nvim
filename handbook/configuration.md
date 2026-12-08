@@ -2196,8 +2196,9 @@ side with its `actions` option, under the name `vibing.add-context`. A key the s
 `:VibingPileModifiedFiles` is the only entry point: no keymap, no automatic tab. The file list comes
 from the `Diff:` patch of the turn under the cursor (else the chat's last turn, which the
 notification states), not from the `### Modified Files` line, which names only the first three
-files. The group is `vibing: <chat file stem>`, created with `focus = false`. A second run finds it by name and adds, removes and reorders
-(add first, so the group never empties) rather than creating a tab. It needs `create_group`,
+files. The group is `vibing: <chat file stem>`, created with `focus = false`. A second run finds it
+by name and adds, removes and reorders (add first, so the group never empties) rather than creating
+a tab. It needs `create_group`,
 `find_group`, `add_to_group`, `remove_from_group`, `set_group_order` and `get_groups`; otherwise the
 command notifies and does nothing. `integrations.pile.enabled = false` stops it too, with a notification.
 The name is checked against an in-process registry of which chat file owns which name: a second
