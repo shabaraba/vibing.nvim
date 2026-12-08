@@ -7,6 +7,7 @@
 
 local uv = vim.loop
 local CommDir = require("vibing.infrastructure.rpc.comm_dir")
+local CommOwner = require("vibing.infrastructure.rpc.comm_owner")
 local PrivateFile = require("vibing.infrastructure.rpc.private_file")
 
 local M = {}
@@ -61,7 +62,16 @@ end
 --- @return boolean ok
 --- @return string|nil err
 function M.install(dir, token)
+  local owner = CommOwner.protected_owner(dir)
+  if owner then
+    return false, "directory belongs to the running Neovim with pid " .. owner
+  end
+
   local ok, err = PrivateFile.ensure_dir(dir)
+  if not ok then
+    return false, err
+  end
+  ok, err = CommOwner.write(dir)
   if not ok then
     return false, err
   end

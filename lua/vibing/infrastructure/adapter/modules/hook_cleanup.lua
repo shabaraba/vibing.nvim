@@ -24,19 +24,44 @@ local function live_comm_dirs()
   return ok and dirs or {}
 end
 
+--- A directory with no owner file was written by a version that did not record one, so only the
+--- registry (blind to other `XDG_DATA_HOME`s) and its age can speak for it.
+M.LEGACY_MIN_AGE_SEC = 7 * 24 * 60 * 60
+
+--- @param dir string
+--- @param registry_dirs fun(): table<string, boolean> registry-derived live directories, read lazily
+--- @return boolean
+local function is_stale(dir, registry_dirs)
+  local CommOwner = require("vibing.infrastructure.rpc.comm_owner")
+  local owner = CommOwner.read(dir)
+  if owner then
+    return not CommOwner.is_live(owner)
+  end
+  if registry_dirs()[dir] then
+    return false
+  end
+  local stat = vim.loop.fs_stat(dir)
+  return stat ~= nil and os.time() - stat.mtime.sec >= M.LEGACY_MIN_AGE_SEC
+end
+
 --- Remove stale /tmp/vibing-hook-* directories
 --- Cleans up leftover .req/.res files from previous vibing.nvim sessions.
---- "Stale" means the owning Neovim is gone: this instance's own directory is only swept of
---- leftover files, and a directory belonging to another *running* instance is left completely
---- alone. Deleting those would destroy in-flight hook requests of a healthy concurrent session
+--- "Stale" means the owning Neovim is gone, judged by the pid the directory records
+--- (`rpc/comm_owner.lua`): this instance's own directory is only swept of leftover files, and a
+--- directory belonging to another *running* instance is left completely alone. Deleting those
+--- would destroy in-flight hook requests and the token of a healthy concurrent session
 --- (see handbook/architecture/cli-integration.md).
 function M.cleanup_stale_dirs()
   local CommDir = require("vibing.infrastructure.rpc.comm_dir")
+  local CommOwner = require("vibing.infrastructure.rpc.comm_owner")
   local current_dir = CommDir.path()
 
   -- Sweep our own directory up front: $VIBING_HOOK_COMM_DIR can put it outside ROOT, where the
-  -- scan below would never reach it.
-  M._cleanup_files_in_dir(current_dir)
+  -- scan below would never reach it. Not when another running Neovim owns it (an inherited
+  -- override): those are its in-flight requests.
+  if not CommOwner.protected_owner(current_dir) then
+    M._cleanup_files_in_dir(current_dir)
+  end
 
   local handle = vim.loop.fs_scandir(CommDir.ROOT)
   if not handle then
@@ -45,6 +70,11 @@ function M.cleanup_stale_dirs()
 
   local prefix_pattern = "^" .. vim.pesc(CommDir.PREFIX)
   local in_use
+  -- Only an ownerless directory needs the registry, so the usual startup never reads it.
+  local function registry_dirs()
+    in_use = in_use or live_comm_dirs()
+    return in_use
+  end
 
   while true do
     local name, type = vim.loop.fs_scandir_next(handle)
@@ -54,9 +84,7 @@ function M.cleanup_stale_dirs()
     if type == "directory" and name:match(prefix_pattern) then
       local dir = CommDir.ROOT .. "/" .. name
       if dir ~= current_dir then
-        -- Built on the first leftover found: with none (the usual startup) we skip the scan.
-        in_use = in_use or live_comm_dirs()
-        if not in_use[dir] then
+        if is_stale(dir, registry_dirs) then
           M._remove_dir_recursive(dir)
         end
       end
