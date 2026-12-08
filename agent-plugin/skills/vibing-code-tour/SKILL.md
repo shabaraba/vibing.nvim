@@ -47,6 +47,11 @@ Note `col` is 1-based here, matching native quickfix — unlike the 0-based `col
 `nvim_set_cursor` and the `nvim_lsp_*` tools use. Add 1 when you carry a position over from an LSP
 result.
 
+Also call `nvim_pile_set_group` once with a `name` for the tour and the tour's files (deduplicated,
+in visiting order), so a pile.nvim sidebar shows the route as a group. Leave `focus` unset. If it
+fails because pile is missing or too old, carry on without it. Calling it again with the same
+`name` updates that group instead of opening another tab.
+
 ### 3. Walk it
 
 For each stop:
