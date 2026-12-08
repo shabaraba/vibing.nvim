@@ -21,11 +21,22 @@ M.PREFIX = "vibing-hook-"
 --- `bin/hooks/*.sh` and the MCP server read the same name.
 M.TOKEN_NAME = "token"
 
+--- Basename of the file naming the Neovim pid that owns a comm directory (`rpc/comm_owner.lua`).
+--- Not read by `bin/hooks/*.sh` or the MCP server.
+M.OWNER_NAME = "owner.pid"
+
 --- Path of the comm directory a given RPC port would use.
 --- @param port number|string
 --- @return string
 function M.for_port(port)
   return M.ROOT .. "/" .. M.PREFIX .. tostring(port)
+end
+
+--- True when `$VIBING_HOOK_COMM_DIR` names the directory, rather than this instance's port.
+--- @return boolean
+function M.is_overridden()
+  local override = vim.env[M.ENV_VAR]
+  return override ~= nil and override ~= ""
 end
 
 --- Path of the comm directory for this Neovim instance.
@@ -35,9 +46,8 @@ end
 --- the same distinction for the same reason.
 --- @return string
 function M.path()
-  local override = vim.env[M.ENV_VAR]
-  if override and override ~= "" then
-    return override
+  if M.is_overridden() then
+    return vim.env[M.ENV_VAR]
   end
 
   return M.for_port(require("vibing.infrastructure.rpc.instance_key").get())

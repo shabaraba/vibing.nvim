@@ -217,6 +217,7 @@ function M.setup(opts)
 
   require("vibing.integrations.pile").setup()
   require("vibing.integrations.pile_context").setup()
+  require("vibing.integrations.pile_worktree_groups").setup()
 
   -- カスタムコマンド（.claude/commands/*.md）はここでは読まない。
   -- commands.lua が初回利用時にスキャンする（理由は同ファイルの ensure_custom_loaded 参照）。
@@ -427,6 +428,10 @@ function M._register_commands()
     complete = "file",
     range = true,
   })
+
+  vim.api.nvim_create_user_command("VibingPileModifiedFiles", function()
+    require("vibing.integrations.pile_turn_group").open()
+  end, { desc = "Open the files a chat turn modified as a pile.nvim group" })
 
   vim.api.nvim_create_user_command("VibingClearContext", function()
     require("vibing.presentation.context.controller").handle_clear()

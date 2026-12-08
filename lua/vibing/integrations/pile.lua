@@ -5,10 +5,24 @@ local M = {}
 M.PROVIDER = "vibing"
 
 M.MARKS = {
-  responding = { text = "●", hl = "DiagnosticInfo" },
+  idle = { text = "○", hl = "Comment" },
+  responding = { text = "⟳", hl = "DiagnosticInfo" },
   waiting_approval = { text = "◐", hl = "DiagnosticWarn" },
+  asked_question = { text = "◆", hl = "DiagnosticHint" },
   error = { text = "✖", hl = "DiagnosticError" },
 }
+
+local function mark_for(status)
+  local default = M.MARKS[status]
+  if not default then
+    return nil
+  end
+  local override = vim.tbl_get(require("vibing.config").get(), "integrations", "pile", "marks", status)
+  if override == false then
+    return nil
+  end
+  return override and vim.tbl_extend("force", default, override) or default
+end
 
 local state = {}
 local registered_api = nil
@@ -27,7 +41,7 @@ local function pile_api()
 end
 
 local function provider(buffer)
-  return M.MARKS[state[buffer.buf]]
+  return mark_for(state[buffer.buf])
 end
 
 local function refresh()

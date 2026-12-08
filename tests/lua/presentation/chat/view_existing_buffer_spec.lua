@@ -125,4 +125,51 @@ describe("view.render with the file already in a buffer", function()
     assert.is_true(vim.api.nvim_buf_is_valid(chat_buf.buf))
     assert.are.equal("session-from-disk", chat_buf.session_id)
   end)
+
+  describe("pile marks", function()
+    local synced
+    local original_pile
+
+    before_each(function()
+      synced = {}
+      original_pile = package.loaded["vibing.integrations.pile"]
+      package.loaded["vibing.integrations.pile"] = {
+        sync = function(bufnr)
+          table.insert(synced, bufnr)
+        end,
+      }
+    end)
+
+    after_each(function()
+      package.loaded["vibing.integrations.pile"] = original_pile
+    end)
+
+    it("syncs a chat attached with :e", function()
+      local path = write_chat(save_dir, "attached")
+      local bufnr = vim.fn.bufadd(path)
+      vim.fn.bufload(bufnr)
+
+      view.attach_to_buffer(bufnr, path)
+
+      assert.is_true(vim.tbl_contains(synced, bufnr))
+    end)
+
+    it("syncs a chat rendered into a buffer that already held the file", function()
+      local path = write_chat(save_dir, "existing")
+      local bufnr = vim.fn.bufadd(path)
+      vim.fn.bufload(bufnr)
+
+      view.render(session_for(path))
+
+      assert.is_true(vim.tbl_contains(synced, bufnr))
+    end)
+
+    it("syncs a newly rendered chat", function()
+      local path = write_chat(save_dir, "fresh")
+
+      local chat_buf = view.render(session_for(path))
+
+      assert.is_true(vim.tbl_contains(synced, chat_buf.buf))
+    end)
+  end)
 end)

@@ -2138,15 +2138,33 @@ uninvited. See `.claude/rules/features.md` → "Debugger Analysis".
 
 ## Sidebar Marks (pile.nvim)
 
-With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, a chat buffer is marked in its
-sidebar while the chat is responding, waiting for a tool approval, or stopped on an error. An idle
-chat has no mark. Matching is by feature: a missing `pile`, or one without the three mark
-functions (`register_mark_provider`, `unregister_mark_provider`, `refresh`), is ignored silently.
+With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, every open chat buffer is marked
+in its sidebar, so a chat is told apart from an ordinary file. The mark follows the chat's status:
+
+| Status             | Default | Highlight         |
+| ------------------ | ------- | ----------------- |
+| `idle`             | `○`     | `Comment`         |
+| `responding`       | `⟳`     | `DiagnosticInfo`  |
+| `waiting_approval` | `◐`     | `DiagnosticWarn`  |
+| `asked_question`   | `◆`     | `DiagnosticHint`  |
+| `error`            | `✖`     | `DiagnosticError` |
+
+The glyphs avoid pile's own `●` (unsaved) and the git status letters, and each is one cell wide. The
+mark is set when the chat opens and updated as its status changes. A buffer that is not a chat has
+no mark. Matching is by feature: a missing `pile`, or one without the three mark functions
+(`register_mark_provider`, `unregister_mark_provider`, `refresh`), is ignored silently.
 
 ```lua
 integrations = {
   pile = {
-    enabled = true, -- set false to register no mark provider
+    enabled = true, -- set false to turn off every pile feature below
+    marks = {       -- optional; keys: idle, responding, waiting_approval, asked_question, error
+      -- a table overrides the default; each of its fields falls back to the default
+      responding = { text = "⟳", hl = "DiagnosticInfo" },
+      -- false hides the mark for that status
+      idle = false,
+    },
+    worktree_groups = true, -- set false to leave worktree chats out of pile groups
   },
 },
 ```
@@ -2172,6 +2190,37 @@ integrations = {
 `integrations.pile.enabled = false` also turns this off. The key can instead be changed from pile's
 side with its `actions` option, under the name `vibing.add-context`. A key the sidebar already uses
 (`dd`, `p`, `<CR>` ...) keeps its built-in meaning, so choose another.
+
+### Opening a turn's files as a group
+
+`:VibingPileModifiedFiles` is the only entry point: no keymap, no automatic tab. The file list comes
+from the `Diff:` patch of the turn under the cursor (else the chat's last turn, which the
+notification states), not from the `### Modified Files` line, which names only the first three
+files. The group is `vibing: <chat file stem>`, created with `focus = false`. A second run finds it by name and adds, removes and reorders
+(add first, so the group never empties) rather than creating a tab. It needs `create_group`,
+`find_group`, `add_to_group`, `remove_from_group`, `set_group_order` and `get_groups`; otherwise the
+command notifies and does nothing. `integrations.pile.enabled = false` stops it too, with a notification.
+The name is checked against an in-process registry of which chat file owns which name: a second
+chat with the same stem gets `[<parent dir>]`, then `[<sha256 prefix>]`. The registry is not
+persisted, so after a restart the first chat to run claims the plain name.
+
+### Worktree groups
+
+A chat whose `working_dir` is a worktree under `.vibing/worktrees/<branch>/` is put in a pile group
+(a tab) named `<branch>`. The group is created on the first such chat and reused by the next ones,
+so two chats on one worktree make one group. Files a turn of that chat changed inside the worktree
+are added to the same group (deleted files are skipped).
+
+The group is created with `focus = false`, so the current tab, buffer and layout stay as they are.
+A chat is put in its group when it opens and when a turn ends, which is how a chat that enters a
+worktree mid-conversation (`working_dir` written at the end of the turn) joins. Matching is by
+feature: a missing `pile`, or one without `create_group`, `find_group` and `add_to_group`, is
+ignored silently. When a `pile` that has them answers a call with an error (for example a refused
+`create_group`), a warning with pile's message is shown once per message.
+
+A chat is never taken out of a group: one whose `working_dir` moves to another
+worktree joins the new group and stays in the old one, and nothing is removed when the chat or the
+worktree goes away.
 
 ## Daily Summary
 
