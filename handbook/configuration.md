@@ -2138,15 +2138,32 @@ uninvited. See `.claude/rules/features.md` → "Debugger Analysis".
 
 ## Sidebar Marks (pile.nvim)
 
-With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, a chat buffer is marked in its
-sidebar while the chat is responding, waiting for a tool approval, or stopped on an error. An idle
-chat has no mark. Matching is by feature: a missing `pile`, or one without the three mark
-functions (`register_mark_provider`, `unregister_mark_provider`, `refresh`), is ignored silently.
+With [pile.nvim](https://github.com/shabaraba/pile.nvim) installed, every open chat buffer is marked
+in its sidebar, so a chat is told apart from an ordinary file. The mark follows the chat's status:
+
+| Status             | Default | Highlight         |
+| ------------------ | ------- | ----------------- |
+| `idle`             | `○`     | `Comment`         |
+| `responding`       | `⟳`     | `DiagnosticInfo`  |
+| `waiting_approval` | `◐`     | `DiagnosticWarn`  |
+| `asked_question`   | `◆`     | `DiagnosticHint`  |
+| `error`            | `✖`     | `DiagnosticError` |
+
+The glyphs avoid pile's own `●` (unsaved) and the git status letters, and each is one cell wide. The
+mark is set when the chat opens and updated as its status changes. A buffer that is not a chat has
+no mark. Matching is by feature: a missing `pile`, or one without the three mark functions
+(`register_mark_provider`, `unregister_mark_provider`, `refresh`), is ignored silently.
 
 ```lua
 integrations = {
   pile = {
     enabled = true, -- set false to register no mark provider and no worktree groups
+    marks = {       -- optional; keys: idle, responding, waiting_approval, asked_question, error
+      -- a table overrides the default; each of its fields falls back to the default
+      responding = { text = "⟳", hl = "DiagnosticInfo" },
+      -- false hides the mark for that status
+      idle = false,
+    },
     worktree_groups = true, -- set false to leave worktree chats out of pile groups
   },
 },
