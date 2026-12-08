@@ -389,6 +389,22 @@ The chat frontmatter permissions remain tool-based and unchanged.
     the file under the cursor in an oil.nvim buffer. Accepts a range to add
     only the selected lines.
 
+                                                   *:VibingPileModifiedFiles*
+:VibingPileModifiedFiles
+    In a chat buffer, open the files a turn modified as a pile.nvim group
+    (a named tab), in the order of the turn's patch. The turn is the one
+    under the cursor. When it has no patch, the last turn in the chat is
+    used and the message says so. Files the turn deleted are left out.
+    The group is `vibing: <chat file name>` and is not focused. If another
+    chat already uses that name, this one gets `... [<directory>]`, then
+    `... [<path hash>]`. Running it again in the same chat replaces the
+    group's contents instead of opening another tab. Nothing is created
+    unless you run it.
+
+    It does nothing, and says why, when `integrations.pile.enabled` is
+    false, when pile.nvim is missing, or when its version lacks the group
+    functions.
+
                                                         *:VibingClearContext*
 :VibingClearContext
     Clear every context entry.

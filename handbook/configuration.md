@@ -2157,7 +2157,7 @@ no mark. Matching is by feature: a missing `pile`, or one without the three mark
 ```lua
 integrations = {
   pile = {
-    enabled = true, -- set false to register no mark provider and no worktree groups
+    enabled = true, -- set false to turn off every pile feature below
     marks = {       -- optional; keys: idle, responding, waiting_approval, asked_question, error
       -- a table overrides the default; each of its fields falls back to the default
       responding = { text = "⟳", hl = "DiagnosticInfo" },
@@ -2168,6 +2168,20 @@ integrations = {
   },
 },
 ```
+
+### Opening a turn's files as a group
+
+`:VibingPileModifiedFiles` is the only entry point: no keymap, no automatic tab. The file list comes
+from the `Diff:` patch of the turn under the cursor (else the chat's last turn, which the
+notification states), not from the `### Modified Files` line, which names only the first three
+files. The group is `vibing: <chat file
+stem>`, created with `focus = false`. A second run finds it by name and adds, removes and reorders
+(add first, so the group never empties) rather than creating a tab. It needs `create_group`,
+`find_group`, `add_to_group`, `remove_from_group`, `set_group_order` and `get_groups`; otherwise the
+command notifies and does nothing. `integrations.pile.enabled = false` stops it too, with a notification.
+The name is checked against an in-process registry of which chat file owns which name: a second
+chat with the same stem gets `[<parent dir>]`, then `[<sha256 prefix>]`. The registry is not
+persisted, so after a restart the first chat to run claims the plain name.
 
 ### Worktree groups
 
