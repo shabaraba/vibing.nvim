@@ -13,11 +13,31 @@ describe("hook_cleanup.cleanup_stale_dirs", function()
   ---Create a comm directory with a request file in it.
   ---@param name string basename under the fake /tmp root
   ---@return string dir
-  local function make_dir(name)
+  local function make_dir(name, owner_pid)
     local dir = root .. "/" .. name
     Fs.ensure_dir(dir)
     vim.fn.writefile({ "{}" }, dir .. "/req-1.req")
+    if owner_pid then
+      vim.fn.writefile({ tostring(owner_pid) }, dir .. "/" .. CommDir.OWNER_NAME)
+    end
     return dir
+  end
+
+  ---Backdate a directory so it counts as an old legacy one.
+  local function age(dir)
+    local old = os.time() - hook_cleanup.LEGACY_MIN_AGE_SEC - 60
+    assert(vim.loop.fs_utime(dir, old, old))
+  end
+
+  ---A pid that belonged to a process that has exited.
+  local function dead_pid()
+    local proc = vim.system({ "true" })
+    proc:wait()
+    return proc.pid
+  end
+
+  local function other_live_pid()
+    return vim.loop.os_getppid()
   end
 
   ---@param dir string
@@ -56,12 +76,80 @@ describe("hook_cleanup.cleanup_stale_dirs", function()
     package.loaded["vibing.infrastructure.rpc.comm_dir"] = nil
   end)
 
-  it("removes a directory left behind by a dead session", function()
-    local orphan = make_dir(CommDir.PREFIX .. "65001")
+  it("removes a directory whose owner pid is dead", function()
+    local orphan = make_dir(CommDir.PREFIX .. "65001", dead_pid())
 
     hook_cleanup.cleanup_stale_dirs()
 
     assert.is_false(exists(orphan))
+  end)
+
+  it("keeps the directory of another live pid even when the registry is empty", function()
+    local live = make_dir(CommDir.PREFIX .. "65020", other_live_pid())
+    vim.fn.writefile({ "secret" }, live .. "/" .. CommDir.TOKEN_NAME)
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.is_true(exists(live))
+    assert.equals(1, vim.fn.filereadable(live .. "/req-1.req"))
+    assert.equals(1, vim.fn.filereadable(live .. "/" .. CommDir.TOKEN_NAME))
+  end)
+
+  it("keeps a recent directory that has no owner file", function()
+    local legacy = make_dir(CommDir.PREFIX .. "65021")
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.is_true(exists(legacy))
+  end)
+
+  it("removes an old directory that has no owner file and is not registered", function()
+    local legacy = make_dir(CommDir.PREFIX .. "65022")
+    age(legacy)
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.is_false(exists(legacy))
+  end)
+
+  it("keeps an old ownerless directory that the registry says is running", function()
+    registry.register(65023)
+    local legacy = make_dir(CommDir.PREFIX .. "65023")
+    age(legacy)
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.is_true(exists(legacy))
+    registry.unregister()
+  end)
+
+  it("keeps the token and owner when sweeping its own directory", function()
+    local own = make_dir(CommDir.PREFIX .. "65024", vim.fn.getpid())
+    vim.fn.writefile({ "secret" }, own .. "/" .. CommDir.TOKEN_NAME)
+    vim.env[CommDir.ENV_VAR] = own
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.equals(0, vim.fn.filereadable(own .. "/req-1.req"))
+    assert.equals(1, vim.fn.filereadable(own .. "/" .. CommDir.TOKEN_NAME))
+    assert.equals(1, vim.fn.filereadable(own .. "/" .. CommDir.OWNER_NAME))
+  end)
+
+  it("sweeps its own port-derived directory even when a live pid is recorded as its owner", function()
+    local own = make_dir(vim.fn.fnamemodify(CommDir.path(), ":t"), other_live_pid())
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.equals(0, vim.fn.filereadable(own .. "/req-1.req"))
+  end)
+
+  it("does not sweep an inherited override directory owned by another live pid", function()
+    local inherited = make_dir(CommDir.PREFIX .. "65025", other_live_pid())
+    vim.env[CommDir.ENV_VAR] = inherited
+
+    hook_cleanup.cleanup_stale_dirs()
+
+    assert.equals(1, vim.fn.filereadable(inherited .. "/req-1.req"))
   end)
 
   it("keeps the directory of another instance that is still running", function()
@@ -69,7 +157,7 @@ describe("hook_cleanup.cleanup_stale_dirs", function()
     -- so from cleanup's point of view this is another healthy Neovim.
     registry.register(65002)
     local live = make_dir(CommDir.PREFIX .. "65002")
-    local orphan = make_dir(CommDir.PREFIX .. "65003")
+    local orphan = make_dir(CommDir.PREFIX .. "65003", dead_pid())
 
     hook_cleanup.cleanup_stale_dirs()
 
@@ -84,12 +172,12 @@ describe("hook_cleanup.cleanup_stale_dirs", function()
     -- unregister() only runs on a clean exit, so a crashed/killed Neovim leaves its registry
     -- entry behind. Guarding on the registry must not turn that stale entry into a permanent
     -- reason to keep the comm directory -- otherwise /tmp accumulates forever.
-    local dead_pid = 4000123
+    local crashed_pid = 4000123
     vim.fn.mkdir(registry_dir, "p")
     vim.fn.writefile({
-      vim.json.encode({ pid = dead_pid, port = 65010, cwd = vim.fn.getcwd(), started_at = os.time() }),
-    }, registry_dir .. "/" .. dead_pid .. ".json")
-    local crashed = make_dir(CommDir.PREFIX .. "65010")
+      vim.json.encode({ pid = crashed_pid, port = 65010, cwd = vim.fn.getcwd(), started_at = os.time() }),
+    }, registry_dir .. "/" .. crashed_pid .. ".json")
+    local crashed = make_dir(CommDir.PREFIX .. "65010", dead_pid())
 
     hook_cleanup.cleanup_stale_dirs()
 

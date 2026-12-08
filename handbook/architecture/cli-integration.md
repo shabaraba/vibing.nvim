@@ -60,9 +60,29 @@ before the server name (`_vibing-nvim__nvim_<tool>`), so a server merely _ending
 registered it. That needs an untrusted MCP server already in the user's own Claude Code config, so
 it is accepted rather than solved.
 
-`hook_cleanup.cleanup_stale_dirs()` (run at startup) treats a comm directory as stale only when
-its owning Neovim is gone: it cross-checks `registry.list()`, which already filters to live PIDs,
-so a concurrent instance's in-flight `.req`/`.res` files are never deleted.
+Each comm directory records its owner's pid in `owner.pid` (`comm_dir.OWNER_NAME`, mode 0600,
+written by `rpc/comm_owner.lua` when `SessionToken.install` runs; the hook scripts and the MCP
+server do not read it). `hook_cleanup.cleanup_stale_dirs()` (run at startup) treats a directory as
+stale only when that pid is gone (`vim.uv.kill(pid, 0)`; `EPERM` counts as alive). The instance
+registry could not do this alone: it lives under `stdpath("data")`, so a Neovim started with another
+`XDG_DATA_HOME` or `NVIM_APPNAME` saw no other instance and deleted a running one's directory and
+token, which fails every hook closed until a restart. A directory without `owner.pid` (written by an
+older version) is kept while the registry lists its port, and otherwise only removed once its mtime is
+older than `hook_cleanup.LEGACY_MIN_AGE_SEC` (7 days).
+
+The same pid guards the other direction, but **only for a directory that came from
+`$VIBING_HOOK_COMM_DIR`** (`comm_owner.protected_owner`). `SessionToken.install` refuses to write a
+token into such a directory when a different running pid owns it, and the startup sweep of this
+instance's own directory is skipped for the same reason. That is the case of a child Neovim inheriting
+the variable: it would otherwise replace the parent's token and delete its in-flight requests. The
+refusal takes the existing "token file was not written" warning path.
+
+A port-derived directory is never protected. A port can be bound by one process at a time, so having
+bound it is the proof that no live vibing owns that directory; a live pid recorded in it belongs to a
+crashed Neovim whose pid an unrelated process reused. Refusing there would leave the new instance
+without a token (every hook fails closed), which is worse than before `owner.pid` existed, so install
+overwrites both files. The same reused pid makes the _other-directory_ sweep keep such a directory
+until the next Neovim binds that port and overwrites it.
 
 ## What the System Prompt May Not Contain
 
