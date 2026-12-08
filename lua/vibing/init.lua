@@ -427,6 +427,10 @@ function M._register_commands()
     range = true,
   })
 
+  vim.api.nvim_create_user_command("VibingPileModifiedFiles", function()
+    require("vibing.integrations.pile_turn_group").open()
+  end, { desc = "Open the files a chat turn modified as a pile.nvim group" })
+
   vim.api.nvim_create_user_command("VibingClearContext", function()
     require("vibing.presentation.context.controller").handle_clear()
   end, { desc = "Clear Vibing context" })
