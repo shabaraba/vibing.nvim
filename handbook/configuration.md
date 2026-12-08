@@ -2151,6 +2151,28 @@ integrations = {
 },
 ```
 
+### Adding sidebar buffers to the chat context
+
+The same integration registers a pile sidebar action, `vibing.add-context`, that adds the buffer
+under the cursor, the visually selected buffers, or — on a header line — the whole group to the chat
+context, like `:VibingContext`. Buffers with no readable file (scratch buffers, the chat buffer
+itself) are skipped and named in a warning. A `pile` without `register_action` /
+`unregister_action` is ignored silently.
+
+```lua
+integrations = {
+  pile = {
+    context = {
+      keys = "gC", -- one key; false maps nothing
+    },
+  },
+},
+```
+
+`integrations.pile.enabled = false` also turns this off. The key can instead be changed from pile's
+side with its `actions` option, under the name `vibing.add-context`. A key the sidebar already uses
+(`dd`, `p`, `<CR>` ...) keeps its built-in meaning, so choose another.
+
 ## Daily Summary
 
 Settings for `:VibingDailySummary` / `:VibingDailySummaryAll`:

@@ -216,6 +216,7 @@ function M.setup(opts)
   require("vibing.application.chat").setup()
 
   require("vibing.integrations.pile").setup()
+  require("vibing.integrations.pile_context").setup()
 
   -- カスタムコマンド（.claude/commands/*.md）はここでは読まない。
   -- commands.lua が初回利用時にスキャンする（理由は同ファイルの ensure_custom_loaded 参照）。
