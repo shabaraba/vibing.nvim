@@ -158,7 +158,7 @@ M.defaults = {
     nvim = { enabled = true, port = 9876 },
     plugins = { self = true, project_dir = ".vibing/plugins", extra = {} },
     dap = { enabled = false, auto_analyze_on_error = true, auto_analyze_on_breakpoint = false },
-    pile = { enabled = true },
+    pile = { enabled = true, marks = {} },
   },
 }
 
@@ -195,6 +195,7 @@ local nonempty = { kind = "nonempty" }
 local environment = { kind = "env_value" }
 local path_or_false = { kind = "path_or_false" }
 local color = { kind = "color" }
+local mark_or_false = { kind = "or_false", rule = { text = nonempty, hl = "string" } }
 
 local function inferred(value)
   if type(value) ~= "table" then
@@ -259,6 +260,10 @@ schema.integrations.plugins.self = "boolean"
 schema.integrations.plugins.project_dir = path_or_false
 schema.integrations.plugins.extra = list(nonempty)
 schema.integrations.nvim.port = number(1, true)
+schema.integrations.pile.marks = {}
+for _, status in ipairs({ "idle", "responding", "waiting_approval", "asked_question", "error" }) do
+  schema.integrations.pile.marks[status] = mark_or_false
+end
 schema.ui.gradient.interval_ms = number(1)
 schema.ui.gradient.colors = list(color)
 schema.ui.gradient.waiting_color = color
@@ -343,6 +348,10 @@ local function validate(value, rule, path, errors)
   elseif kind == "path_or_false" then
     if value ~= false then
       validate(value, nonempty, path, errors)
+    end
+  elseif kind == "or_false" then
+    if value ~= false then
+      validate(value, rule.rule, path, errors)
     end
   elseif kind == "env_value" then
     if type(value) ~= "string" and type(value) ~= "number" then
