@@ -2163,7 +2163,10 @@ The group is created with `focus = false`, so the current tab, buffer and layout
 A chat is put in its group when it opens and when a turn ends, which is how a chat that enters a
 worktree mid-conversation (`working_dir` written at the end of the turn) joins. Matching is by
 feature: a missing `pile`, or one without `create_group`, `find_group` and `add_to_group`, is
-ignored silently. A chat is never taken out of a group: one whose `working_dir` moves to another
+ignored silently. When a `pile` that has them answers a call with an error (for example a refused
+`create_group`), a warning with pile's message is shown once per message.
+
+A chat is never taken out of a group: one whose `working_dir` moves to another
 worktree joins the new group and stays in the old one, and nothing is removed when the chat or the
 worktree goes away.
 

@@ -19,6 +19,9 @@ describe("pile worktree groups", function()
       return fake.groups[name]
     end
     fake.create_group = function(opts)
+      if opts.paths and opts.bufs then
+        return nil, "give either paths or bufs, not both"
+      end
       table.insert(fake.created, opts)
       fake.groups[opts.name] = #fake.created
       return fake.groups[opts.name]
@@ -104,6 +107,7 @@ describe("pile worktree groups", function()
     assert.equals("feat/x", api.created[1].name)
     assert.is_false(api.created[1].focus)
     assert.same({ first }, api.created[1].bufs)
+    assert.is_nil(api.created[1].paths)
     assert.same({ second }, api.added[1].items)
   end)
 
@@ -119,6 +123,7 @@ describe("pile worktree groups", function()
     assert.equals("feat/x", api.created[1].name)
     assert.is_false(api.created[1].focus)
     assert.same({ inside }, api.created[1].paths)
+    assert.is_nil(api.created[1].bufs)
   end)
 
   it("adds changed files to the group that already exists", function()
@@ -262,5 +267,100 @@ describe("pile worktree groups", function()
     assert.equals(1, #api.created)
     assert.same({ chat }, api.created[1].bufs)
     pcall(vim.api.nvim_del_augroup_by_name, "VibingPileWorktreeGroups")
+  end)
+
+  describe("when pile refuses", function()
+    local notified
+
+    before_each(function()
+      notified = {}
+      original.notify = vim.notify
+      vim.notify = function(message)
+        table.insert(notified, message)
+      end
+    end)
+
+    after_each(function()
+      vim.notify = original.notify
+    end)
+
+    it("warns when create_group answers nil and an error", function()
+      use_chat(worktree)
+      api.create_group = function()
+        return nil, "refused-create"
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.equals(1, #notified)
+      assert.is_truthy(notified[1]:find("refused-create", 1, true))
+    end)
+
+    it("says so when pile refuses without a reason", function()
+      use_chat(worktree)
+      api.create_group = function()
+        return nil
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.is_truthy(notified[1]:find("no reason given", 1, true))
+    end)
+
+    it("warns once for the same refusal", function()
+      use_chat(worktree)
+      api.create_group = function()
+        return nil, "refused-twice"
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.equals(1, #notified)
+    end)
+
+    it("warns when add_to_group answers false and an error", function()
+      use_chat(worktree)
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+      api.add_to_group = function()
+        return false, "refused-add"
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.equals(1, #notified)
+      assert.is_truthy(notified[1]:find("refused-add", 1, true))
+    end)
+
+    it("warns when pile raises", function()
+      use_chat(worktree)
+      api.find_group = function()
+        error("raised-find")
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.equals(1, #notified)
+      assert.is_truthy(notified[1]:find("raised-find", 1, true))
+    end)
+
+    it("warns when create_group raises", function()
+      use_chat(worktree)
+      api.create_group = function()
+        error("raised-create")
+      end
+
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+
+      assert.equals(1, #notified)
+      assert.is_truthy(notified[1]:find("raised-create", 1, true))
+    end)
+
+    it("stays silent when pile is missing or too old", function()
+      use_chat(worktree)
+      package.loaded["pile"] = { find_group = function() end }
+      Groups.sync(vim.api.nvim_create_buf(true, false))
+      assert.equals(0, #notified)
+    end)
   end)
 end)

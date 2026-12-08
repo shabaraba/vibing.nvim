@@ -56,28 +56,52 @@ local function chat_cwd(bufnr)
   return chat and chat:get_cwd() or nil
 end
 
----Adds `items` to the group `name`, creating the group if no tab has it.
+---pile answers an explicit failure as `nil|false, err`. That is reported, once per message,
+---because the integration would otherwise look like it does nothing; a pile that is missing or
+---too old never gets here.
+---@param err any
+local function report(err)
+  err = err == nil and "no reason given" or err
+  require("vibing.core.utils.notify").warn_once(
+    "pile_worktree_groups\0" .. tostring(err),
+    "pile.nvim rejected the worktree group: " .. tostring(err)
+  )
+end
+
+---Runs a pile call that answers `result, err`, reporting a thrown error or a refusal.
+---@return any result nil when the call failed
+local function call(fn, ...)
+  local ok, result, err = pcall(fn, ...)
+  if not ok then
+    report(result)
+    return nil
+  end
+  if result == nil or result == false then
+    report(err)
+    return nil
+  end
+  return result
+end
+
+---Adds `items` to the group `name`, creating the group if no tab has it. `create_group` takes
+---buffers or paths, never both, so the caller names which one `items` is.
 ---@param name string
----@param items (string|integer)[] file paths or buffer numbers
-local function put(name, items)
+---@param field "bufs"|"paths"
+---@param items (string|integer)[]
+local function put(name, field, items)
   local api = pile_api()
   if not api then
     return
   end
 
-  local function of_type(kind)
-    return vim.tbl_filter(function(item)
-      return type(item) == kind
-    end, items)
+  local ok, tab = pcall(api.find_group, name)
+  if not ok then
+    report(tab)
+  elseif tab then
+    call(api.add_to_group, tab, items)
+  else
+    call(api.create_group, { name = name, [field] = items, focus = false })
   end
-  pcall(function()
-    local tab = api.find_group(name)
-    if tab then
-      api.add_to_group(tab, items)
-    else
-      api.create_group({ name = name, bufs = of_type("number"), paths = of_type("string"), focus = false })
-    end
-  end)
 end
 
 ---Puts the chat buffer in its worktree's group. Does nothing for a chat outside a worktree.
@@ -88,7 +112,7 @@ function M.sync(bufnr)
   end
   local name = M.group_name(chat_cwd(bufnr))
   if name then
-    put(name, { bufnr })
+    put(name, "bufs", { bufnr })
   end
 end
 
@@ -108,7 +132,7 @@ function M.add_files(bufnr, abs_files)
     return vim.uv.fs_stat(path) ~= nil and vim.fn.resolve(path):sub(1, #prefix) == prefix
   end, abs_files)
   if #inside > 0 then
-    put(name, inside)
+    put(name, "paths", inside)
   end
 end
 
