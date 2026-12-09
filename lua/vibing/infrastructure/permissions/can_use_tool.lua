@@ -54,6 +54,7 @@ local JOB_DETACH_MESSAGE = "This nvim_job_start command detaches a child (a shel
 --- @field permission_rules? PermissionRule[] Granular rules
 --- @field permission_mode "default"|"acceptEdits"|"bypassPermissions"|"plan"|"dontAsk"|"auto"
 --- @field mcp_enabled boolean
+--- @field trust_background_jobs? boolean `nvim_job_start` skips the Bash allow/ask check; Bash deny rules still apply
 --- @field is_always_allowed? fun(tool_name: string): boolean Backend-specific always-allowed tools
 --- @field exclusive_tools? string[] When set, the only tools the turn may use at all
 
@@ -457,7 +458,7 @@ function M.can_use_tool(tool_name, input, config)
       -- what remains is the Bash allow list, ask list, and mode (ask vs dontAsk). exclusive_tools
       -- was already applied to this MCP tool, so the Bash re-entry must not deny the call merely
       -- because the set did not also name Bash. Backgrounding was already decided above.
-      if shell then
+      if shell and not (shell.kind == "job" and config.trust_background_jobs) then
         local bash_config = vim.tbl_extend("force", {}, config, { _skip_background_job_policy = true })
         bash_config.exclusive_tools = nil
         local bash = M.can_use_tool("Bash", { command = shell.command }, bash_config)

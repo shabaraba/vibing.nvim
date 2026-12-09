@@ -131,6 +131,7 @@ local function build_permission_config(turn_id)
     session_denied_tools = o.permissions_session_deny or {},
     permission_rules = M._resolve_permission_rules(perms),
     permission_mode = o.permission_mode or perms.mode or "default",
+    trust_background_jobs = perms.trust_background_jobs == true,
     mcp_enabled = vim.tbl_get(config, "integrations", "nvim")
         and vim.tbl_get(config, "integrations", "nvim", "enabled")
       or false,
