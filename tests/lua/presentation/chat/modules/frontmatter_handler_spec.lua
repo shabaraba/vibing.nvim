@@ -337,3 +337,54 @@ describe("frontmatter_handler reads to the closing delimiter", function()
     assert.same({ "---", "session_id: old" }, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
   end)
 end)
+
+describe("frontmatter_handler.is_readable", function()
+  local buf
+
+  ---@param lines string[]
+  local function open(lines)
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    return buf
+  end
+
+  after_each(function()
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end)
+
+  it("is true for a closed block", function()
+    open({ "---", "vibing.nvim: true", "permission_mode: auto", "---", "" })
+
+    assert.is_true(handler.is_readable(buf))
+  end)
+
+  it("is true for a closed block that sets nothing", function()
+    open({ "---", "---", "" })
+
+    assert.is_true(handler.is_readable(buf))
+    assert.same({}, handler.parse(buf))
+  end)
+
+  it("is false when the opening line is damaged, though parse then answers {} like an empty block", function()
+    open({ "--z  -", "vibing.nvim: true", "permission_mode: auto", "---", "" })
+
+    assert.is_false(handler.is_readable(buf))
+    assert.same({}, handler.parse(buf))
+  end)
+
+  it("is false when the block never closes", function()
+    open({ "---", "vibing.nvim: true", "" })
+
+    assert.is_false(handler.is_readable(buf))
+  end)
+
+  it("is false for a buffer that is gone", function()
+    open({ "---", "---" })
+    local gone = buf
+    vim.api.nvim_buf_delete(gone, { force = true })
+
+    assert.is_false(handler.is_readable(gone))
+  end)
+end)

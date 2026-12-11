@@ -65,6 +65,16 @@ function M.parse(buf)
   return Frontmatter.parse(table.concat(region, "\n")) or {}
 end
 
+---先頭の`---`から閉じ`---`までが読めるか
+---
+---`parse` は読めないとき `{}` を返すので、「設定が空のチャット」と「frontmatterが壊れたチャット」を
+---呼び出し側が区別できない。送信を止めるかどうかの判断はこちらで行う
+---@param buf number バッファ番号
+---@return boolean
+function M.is_readable(buf)
+  return Frontmatter.buffer_region(buf) ~= nil
+end
+
 ---session_idを更新
 ---
 ---キーが無ければ**足さない**。session_idを持たないファイルはチャットとして生まれた

@@ -320,15 +320,21 @@ describe("ChatBuffer:_try_schedule_instead_of_send", function()
     end)
 
     it("never reaches commit_user_message: the header stays unsent when send_message() parks it", function()
-      local chat_buf, chat_path = make_buffer("hello there")
+      local chat_buf, chat_path = make_buffer("hello there", "claude")
       LimitState.record({ resets_at = os.time() + 3600, limit_type = "five_hour" }, tmp_root)
 
       chat_buf:send_message()
 
       assert.is_false(chat_buf._is_sending)
 
-      local lines = vim.api.nvim_buf_get_lines(chat_buf.buf, 0, 1, false)
-      assert.matches("unsent", lines[1], "commit_user_message must not have run before the schedule check")
+      local lines = vim.api.nvim_buf_get_lines(chat_buf.buf, 0, -1, false)
+      local header
+      for _, line in ipairs(lines) do
+        if line:match("^## User") then
+          header = line
+        end
+      end
+      assert.matches("unsent", header, "commit_user_message must not have run before the schedule check")
 
       local entry = PendingResume.get(chat_path)
       assert.is_not_nil(entry)

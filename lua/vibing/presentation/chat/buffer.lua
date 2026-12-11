@@ -1190,6 +1190,15 @@ function ChatBuffer:send_message(opts)
     return false
   end
 
+  if not adopting and not FrontmatterHandler.is_readable(self.buf) then
+    vim.notify(
+      "[vibing] This chat's frontmatter cannot be read (line 1 must be `---` and the block must be closed), "
+        .. "so nothing was sent: it would run on default permissions instead of this chat's own.",
+      vim.log.levels.ERROR
+    )
+    return false
+  end
+
   -- 前のリクエストが実行中ならキャンセル（ゾンビプロセス対策）
   self:cancel_request()
   self._current_turn_id = nil
