@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import test, { before, afterEach } from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -77,11 +79,94 @@ test('todo_write replaces the list, defaults activeForm and rejects a bad status
   );
 });
 
-test('the extension registers todo_write next to the gate and the web tools', async () => {
+test('the extension registers todo_write and task, but a subagent registers neither', async () => {
   const { default: extension } = await load('index.js');
-  const pi = fakePi();
-  extension(pi);
-  assert.ok(pi.calls.tools.includes('todo_write') && pi.calls.tools.includes('web_fetch'));
-  assert.equal(typeof pi.calls.handlers.session_start, 'function');
-  assert.equal(typeof pi.calls.handlers.tool_call, 'function');
+  const parent = fakePi();
+  extension(parent);
+  assert.ok(parent.calls.tools.includes('todo_write') && parent.calls.tools.includes('task'));
+  assert.equal(typeof parent.calls.handlers.session_start, 'function');
+  assert.equal(typeof parent.calls.handlers.tool_call, 'function');
+
+  process.env.VIBING_PI_SUBAGENT = '1';
+  const child = fakePi();
+  extension(child);
+  assert.ok(!child.calls.tools.includes('task') && !child.calls.tools.includes('todo_write'));
+  assert.ok(child.calls.tools.includes('web_fetch'));
+  assert.equal(typeof child.calls.handlers.tool_call, 'function');
+});
+
+test('a subagent is started with the bridge, the parent model, and no way to nest', async () => {
+  const { childArgs, childEnv } = await load('task_tool.js');
+  const args = childArgs(
+    { description: 'd', prompt: 'find it', subagent_type: 'explore' },
+    { provider: 'p', id: 'm' }
+  );
+  assert.ok(args.includes('--extension'));
+  assert.ok(args[args.indexOf('--extension') + 1].endsWith('index.js'));
+  assert.deepEqual(args.slice(args.indexOf('--provider'), args.indexOf('--provider') + 4), [
+    '--provider',
+    'p',
+    '--model',
+    'm',
+  ]);
+  assert.ok(args[args.indexOf('--tools') + 1].startsWith('read,grep,find,ls'));
+  assert.deepEqual(args.slice(-2), ['--', 'find it']);
+  assert.ok(!childArgs({ description: 'd', prompt: 'x' }, undefined).includes('--tools'));
+
+  const env = childEnv({ VIBING_PI_ENABLE_TOOLS: 'grep,task,todo_write,ls', KEEP: '1' });
+  assert.equal(env.VIBING_PI_SUBAGENT, '1');
+  assert.equal(env.VIBING_PI_ENABLE_TOOLS, 'grep,ls');
+  assert.equal(env.KEEP, '1');
+});
+
+function stubPi(script) {
+  const path = join(mkdtempSync(join(tmpdir(), 'vibing-pi-stub-')), 'pi');
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+test('task returns the last assistant text of the child and counts its tool calls', async () => {
+  const { taskTool } = await load('task_tool.js');
+  process.env.VIBING_PI_BIN = stubPi(`cat <<'EOF'
+{"type":"tool_execution_start","toolCallId":"1","toolName":"grep"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"draft"}]}}
+{"type":"tool_execution_start","toolCallId":"2","toolName":"read"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"the answer"}]}}
+EOF`);
+  const updates = [];
+  const result = await taskTool.execute(
+    't',
+    { description: 'look', prompt: 'p' },
+    undefined,
+    (u) => updates.push(u),
+    {}
+  );
+  assert.equal(result.content[0].text, 'the answer');
+  assert.equal(result.details.toolCalls, 2);
+  assert.ok(updates.length >= 1);
+});
+
+test('task reports the child failure instead of an empty answer', async () => {
+  const { taskTool } = await load('task_tool.js');
+  process.env.VIBING_PI_BIN = stubPi('echo "no key" >&2; exit 3');
+  await assert.rejects(
+    taskTool.execute('t', { description: 'd', prompt: 'p' }, undefined, undefined, {}),
+    /exit 3.*no key/s
+  );
+});
+
+test('task kills the child when the call is aborted', async () => {
+  const { taskTool } = await load('task_tool.js');
+  process.env.VIBING_PI_BIN = stubPi('sleep 30');
+  const controller = new AbortController();
+  const pending = taskTool.execute(
+    't',
+    { description: 'd', prompt: 'p' },
+    controller.signal,
+    undefined,
+    {}
+  );
+  setTimeout(() => controller.abort(), 100);
+  await assert.rejects(pending, /Cancelled/);
 });

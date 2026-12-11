@@ -18,6 +18,7 @@ export default [
         __filename: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
+        AbortController: 'readonly',
       },
     },
     rules: {

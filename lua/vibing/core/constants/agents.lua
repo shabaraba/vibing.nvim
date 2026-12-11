@@ -268,6 +268,11 @@ M.AGENTS = {
         default = "auto",
         values = { "auto", "off", "brave", "tavily", "searxng" },
       },
+      -- Registers the `task` tool, which runs a subagent in a separate `pi` process.
+      subagents = {
+        kind = "boolean",
+        default = true,
+      },
     },
     -- Local model suggestions. Pi also has a built-in provider catalogue; these candidates
     -- are not validation, and model ids configured in the user's models.json are accepted.

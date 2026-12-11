@@ -101,7 +101,7 @@ end
 --- (measured on 0.87.1 and 1.9.0). The extension activates them when this names them, so a plan
 --- or degraded run, which carries a `--tools` allowlist, is left exactly as that list says.
 --- @type string
-M.EXTRA_TOOLS = "grep,find,ls,todo_write"
+M.EXTRA_TOOLS = "grep,find,ls,todo_write,task"
 
 --- Which session this run continues, and whether it forks.
 ---
@@ -224,8 +224,22 @@ function M.apply_env(env, opts, config)
   env.VIBING_PI_WEB_SEARCH = type(web_search) == "string" and web_search ~= "" and web_search or "auto"
 
   if (opts or {}).permission_mode ~= "plan" then
-    env.VIBING_PI_ENABLE_TOOLS = M.EXTRA_TOOLS
+    env.VIBING_PI_ENABLE_TOOLS = M.enabled_tools(config)
   end
+
+  local ok, binary = pcall(RequestBuilder.binary_path, require("vibing.infrastructure.adapter.backends.pi").request, "pi", config)
+  if ok then
+    env.VIBING_PI_BIN = binary
+  end
+end
+
+--- @param config Vibing.Config
+--- @return string
+function M.enabled_tools(config)
+  if vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "subagents") == false then
+    return (M.EXTRA_TOOLS:gsub(",task", ""))
+  end
+  return M.EXTRA_TOOLS
 end
 
 return M

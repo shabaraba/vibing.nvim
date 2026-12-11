@@ -11,7 +11,7 @@
  * together is what guarantees a tool this file adds cannot outlive the gate this file installs.
  * `pi_command_builder` loads the whole file or none of it.
  *
- * `todo_write` brings the rest of what claude has that Pi lacks;
+ * `todo_write` and `task` bring the rest of what claude has that Pi lacks;
  * `tool_activation.ts` turns on the built-in `grep`, `find` and `ls`.
  *
  * @see ./permission_bridge.ts — the gate, and why Pi needs one at all
@@ -19,6 +19,7 @@
  */
 
 import { decide } from './permission_bridge.js';
+import { isSubagent, taskTool } from './task_tool.js';
 import { activateTools } from './tool_activation.js';
 import { todoWriteTool } from './todo_tool.js';
 import { webFetchTool } from './web_fetch.js';
@@ -42,7 +43,12 @@ export default function (pi: PiApi) {
   const provider = resolveProvider();
   if (provider) pi.registerTool(createWebSearchTool(provider));
 
-  pi.registerTool(todoWriteTool);
+  // A subagent has the gate and the web tools but no way to start another subagent or keep its own
+  // list.
+  if (!isSubagent()) {
+    pi.registerTool(todoWriteTool);
+    pi.registerTool(taskTool);
+  }
 
   pi.on('session_start', () => activateTools(pi));
 }
