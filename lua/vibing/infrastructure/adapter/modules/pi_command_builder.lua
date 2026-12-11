@@ -101,7 +101,7 @@ end
 --- (measured on 0.87.1 and 1.9.0). The extension activates them when this names them, so a plan
 --- or degraded run, which carries a `--tools` allowlist, is left exactly as that list says.
 --- @type string
-M.EXTRA_TOOLS = "grep,find,ls"
+M.EXTRA_TOOLS = "grep,find,ls,todo_write"
 
 --- Which session this run continues, and whether it forks.
 ---

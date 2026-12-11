@@ -85,15 +85,21 @@ describe("pi harness", function()
       return env
     end
 
-    it("turns on grep, find and ls", function()
+    it("turns on grep, find, ls and the tool this backend adds", function()
       local enabled = vim.split(env_for().VIBING_PI_ENABLE_TOOLS, ",")
-      for _, name in ipairs({ "grep", "find", "ls" }) do
+      for _, name in ipairs({ "grep", "find", "ls", "todo_write" }) do
         assert.is_true(vim.tbl_contains(enabled, name), name)
       end
     end)
 
     it("turns nothing on in plan mode, which carries its own --tools allowlist", function()
       assert.is_nil(env_for({ permission_mode = "plan" }).VIBING_PI_ENABLE_TOOLS)
+    end)
+  end)
+
+  describe("tool vocabulary", function()
+    it("maps the tool this backend adds onto claude's name", function()
+      assert.equals("TodoWrite", Vocabulary.to_canonical("todo_write"))
     end)
   end)
 end)

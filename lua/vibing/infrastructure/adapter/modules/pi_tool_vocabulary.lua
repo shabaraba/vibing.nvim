@@ -40,6 +40,9 @@ local NATIVE_TO_CANONICAL = {
   ls = "Glob",
   web_fetch = "WebFetch",
   web_search = "WebSearch",
+  -- Registered by `pi-extension/src/todo_tool.ts` with claude's own parameter shape, so the
+  -- renderer and the rules written for `TodoWrite` apply unchanged.
+  todo_write = "TodoWrite",
 }
 
 --- Where Pi puts the path a tool is about. One key across every file tool (`read`, `edit`, `write`,

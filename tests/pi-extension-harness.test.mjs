@@ -39,7 +39,7 @@ function fakePi() {
     registerMcpServer: (name, config) => (calls.servers[name] = config),
     getActiveTools: () => ['read', 'bash', 'edit', 'write'],
     getAllTools: () =>
-      ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'].map((name) => ({
+      ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls', 'todo_write'].map((name) => ({
         name,
       })),
     setActiveTools: (names) => (calls.active = names),
@@ -48,7 +48,7 @@ function fakePi() {
 
 test('tool activation adds the named tools that exist and keeps the defaults', async () => {
   const { activateTools } = await load('tool_activation.js');
-  process.env.VIBING_PI_ENABLE_TOOLS = 'grep,find,ls,nonsense';
+  process.env.VIBING_PI_ENABLE_TOOLS = 'grep,find,ls,task,nonsense';
   const pi = fakePi();
   activateTools(pi);
   assert.deepEqual(pi.calls.active.sort(), ['bash', 'edit', 'find', 'grep', 'ls', 'read', 'write']);
@@ -59,4 +59,29 @@ test('tool activation does nothing when the run carries its own allowlist', asyn
   const pi = fakePi();
   activateTools(pi);
   assert.equal(pi.calls.active, null);
+});
+
+test('todo_write replaces the list, defaults activeForm and rejects a bad status', async () => {
+  const { todoWriteTool } = await load('todo_tool.js');
+  const result = await todoWriteTool.execute('1', {
+    todos: [
+      { content: 'Write tests', status: 'in_progress', activeForm: 'Writing tests' },
+      { content: 'Ship', status: 'pending' },
+    ],
+  });
+  assert.equal(result.details.todos[1].activeForm, 'Ship');
+  assert.match(result.content[0].text, /\[~\] Write tests\n\[ \] Ship/);
+  await assert.rejects(
+    todoWriteTool.execute('2', { todos: [{ content: 'x', status: 'done', activeForm: 'x' }] }),
+    /status must be one of/
+  );
+});
+
+test('the extension registers todo_write next to the gate and the web tools', async () => {
+  const { default: extension } = await load('index.js');
+  const pi = fakePi();
+  extension(pi);
+  assert.ok(pi.calls.tools.includes('todo_write') && pi.calls.tools.includes('web_fetch'));
+  assert.equal(typeof pi.calls.handlers.session_start, 'function');
+  assert.equal(typeof pi.calls.handlers.tool_call, 'function');
 });
