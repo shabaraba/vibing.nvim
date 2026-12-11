@@ -3,6 +3,7 @@
 --- https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/modes/rpc/rpc-types.ts
 --- Prompt replies acknowledge acceptance;
 --- agent_settled ends the run after tools, retries and compaction have finished.
+local ExtensionUi = require("vibing.infrastructure.adapter.modules.pi_extension_ui")
 local Process = require("vibing.infrastructure.adapter.modules.duplex_process")
 local Processor = require("vibing.infrastructure.adapter.modules.pi_event_processor")
 local Routing = require("vibing.infrastructure.adapter.modules.duplex_routing")
@@ -117,15 +118,9 @@ function M.process_line(record, line)
     return true
   end
   if msg.type == "extension_ui_request" then
-    if vim.tbl_contains({ "select", "confirm", "input", "editor" }, msg.method) and type(msg.id) == "string" then
-      if not Process.write(record, { type = "extension_ui_response", id = msg.id, cancelled = true }) then
-        fail(record, "Could not decline an unsupported Pi extension dialog.")
-      else
-        render(record, { type = "message_update", assistantMessageEvent = {
-          type = "error", error = "Pi extension dialog is not supported: " .. msg.method,
-        } })
-      end
-    end
+    ExtensionUi.handle(record, msg, function(reason)
+      fail(record, reason)
+    end)
     return true
   end
   -- Events have no command id. Only a run started by our accepted prompt can end
