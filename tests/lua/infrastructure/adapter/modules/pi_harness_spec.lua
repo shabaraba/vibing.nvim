@@ -2,6 +2,7 @@
 local Builder = require("vibing.infrastructure.adapter.modules.pi_command_builder")
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
+local PiSystemPrompt = require("vibing.infrastructure.adapter.modules.pi_system_prompt")
 local Vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
 local helper = require("tests.helpers.adapter_stream")
 
@@ -122,10 +123,73 @@ describe("pi harness", function()
     end)
   end)
 
+  describe("pi_system_prompt", function()
+    local original
+
+    before_each(function()
+      original = PiMcpServers.resolve
+    end)
+    after_each(function()
+      PiMcpServers.resolve = original
+    end)
+
+    local function prompt(opts)
+      return table.concat(PiSystemPrompt.args({ opts = opts or {}, config = {} }), "\n")
+    end
+
+    it("is passed through --append-system-prompt", function()
+      PiMcpServers.resolve = function()
+        return { servers = {} }
+      end
+      assert.equals("--append-system-prompt", PiSystemPrompt.args({ opts = {}, config = {} })[1])
+    end)
+
+    it("carries the background policy and the reply-block question protocol without the MCP server", function()
+      PiMcpServers.resolve = function()
+        return { servers = {} }
+      end
+      local text = prompt({ chat_bufnr = 12 })
+      assert.is_truthy(text:find(require("vibing.infrastructure.adapter.modules.background_job_instructions").MARKER, 1, true))
+      assert.is_truthy(text:find("vibing-question", 1, true))
+      assert.is_truthy(text:find("chat buffer number: 12", 1, true))
+      assert.is_nil(text:find("nvim_job_start", 1, true))
+      assert.is_nil(text:find("nvim_list_windows", 1, true))
+    end)
+
+    it("names the nvim tools only when the bundled server is registered", function()
+      PiMcpServers.resolve = function()
+        return { servers = { ["vibing-nvim"] = {} }, self_server = "vibing-nvim" }
+      end
+      local text = prompt()
+      assert.is_truthy(text:find("nvim_job_start", 1, true))
+      assert.is_truthy(text:find("nvim_ask_question", 1, true))
+      assert.is_truthy(text:find("nvim_list_windows", 1, true))
+    end)
+
+    it("is byte-identical across calls so the cached prefix holds", function()
+      PiMcpServers.resolve = function()
+        return { servers = {} }
+      end
+      assert.equals(prompt({ chat_bufnr = 3 }), prompt({ chat_bufnr = 3 }))
+    end)
+  end)
+
   describe("tool vocabulary", function()
     it("maps the two tools this backend adds onto claude's names", function()
       assert.equals("TodoWrite", Vocabulary.to_canonical("todo_write"))
       assert.equals("Task", Vocabulary.to_canonical("task"))
+    end)
+  end)
+
+  describe("descriptor", function()
+    it("keeps the system prompt off a lightweight call", function()
+      local argv = Builder.build("hi", { lightweight = true }, nil, {}, nil)
+      assert.is_false(has(argv, "--append-system-prompt"))
+    end)
+
+    it("puts the system prompt on an ordinary call, on both transports", function()
+      assert.is_true(has(Builder.build("hi", {}, nil, {}, "/x.js"), "--append-system-prompt"))
+      assert.is_true(has(Builder.build("hi", { _process_model = "duplex" }, nil, {}, "/x.js"), "--append-system-prompt"))
     end)
   end)
 end)
