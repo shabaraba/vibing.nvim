@@ -3,6 +3,7 @@
 
 local Notify = require("vibing.core.utils.notify")
 local BackgroundJobInstructions = require("vibing.infrastructure.adapter.modules.background_job_instructions")
+local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local RequestBuilder = require("vibing.infrastructure.adapter.modules.request_builder")
 
 local M = {}
@@ -36,7 +37,6 @@ local PLAN_TOOLS = READ_ONLY_TOOLS .. ",web_fetch,web_search"
 --- @type string[]
 M.LIGHTWEIGHT_ARGS = {
   "--no-tools",
-  "--no-mcp",
   "--no-context-files",
   "--no-skills",
   "--no-extensions",
@@ -75,12 +75,26 @@ function M.provider_args(ctx)
   return { "--provider", provider }
 end
 
+--- `--no-mcp` where Pi has an MCP client to switch off. Pi 0.87.1 has none and rejects the flag.
+--- @param config Vibing.Config
+--- @return string[]
+local function no_mcp(config)
+  return PiVersion.supports_mcp(config) and { "--no-mcp" } or {}
+end
+
 --- Pi's user/project MCP configuration is opt-out through the common agent setting.
 function M.mcp_args(ctx)
   if vim.tbl_get(ctx.config or {}, "ai", "agents", "pi", "mcp", "enabled") == false then
-    return { "--no-mcp" }
+    return no_mcp(ctx.config)
   end
   return {}
+end
+
+--- The lightweight call's MCP fence: no servers connect.
+--- @param ctx Vibing.RequestContext
+--- @return string[]
+function M.lightweight_mcp_args(ctx)
+  return no_mcp(ctx.config)
 end
 
 --- Which session this run continues, and whether it forks.
@@ -144,11 +158,11 @@ function M.permission_args(ctx)
         .. "read-only tools: unrestricted, it does not ask before running bash and your "
         .. "permissions rules would not apply to it. Run ./build.sh to build pi-extension/."
     )
-    return { "--no-mcp", "--tools", READ_ONLY_TOOLS }
+    return vim.list_extend(no_mcp(ctx.config), { "--tools", READ_ONLY_TOOLS })
   end
 
   if mode == "plan" then
-    return { "--no-mcp", "--tools", PLAN_TOOLS }
+    return vim.list_extend(no_mcp(ctx.config), { "--tools", PLAN_TOOLS })
   end
   return {}
 end

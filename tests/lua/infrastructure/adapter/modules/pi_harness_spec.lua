@@ -1,0 +1,79 @@
+---@diagnostic disable: undefined-field
+local Builder = require("vibing.infrastructure.adapter.modules.pi_command_builder")
+local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
+local helper = require("tests.helpers.adapter_stream")
+
+local function has(argv, token)
+  return vim.tbl_contains(argv, token)
+end
+
+describe("pi harness", function()
+  local original_exepath, binary
+
+  before_each(function()
+    original_exepath = vim.fn.exepath
+    binary = helper.fake_binary("pi")
+    vim.fn.exepath = function()
+      return binary
+    end
+    helper.reset_path_caches()
+    PiVersion._reset()
+  end)
+
+  after_each(function()
+    vim.fn.exepath = original_exepath
+    helper.reset_path_caches()
+    PiVersion._reset()
+  end)
+
+  describe("pi_version", function()
+    it("parses a release and compares it field by field", function()
+      assert.same({ 1, 9, 0 }, PiVersion.parse("1.9.0\n"))
+      assert.is_nil(PiVersion.parse("not a version"))
+      assert.is_true(PiVersion.at_least({ 1, 2, 0 }, { 1, 2, 0 }))
+      assert.is_true(PiVersion.at_least({ 2, 0, 0 }, { 1, 9, 9 }))
+      assert.is_false(PiVersion.at_least({ 0, 87, 1 }, { 1, 2, 0 }))
+      assert.is_false(PiVersion.at_least({ 1, 1, 9 }, { 1, 2, 0 }))
+    end)
+
+    it("treats a release it could not measure as current", function()
+      PiVersion._set(binary, nil)
+      assert.is_true(PiVersion.supports_mcp({}))
+    end)
+
+    it("says a measured 0.87.1 has no MCP client", function()
+      PiVersion._set(binary, { 0, 87, 1 })
+      assert.is_false(PiVersion.supports_mcp({}))
+    end)
+  end)
+
+  describe("--no-mcp", function()
+    local function old_pi()
+      PiVersion._set(binary, { 0, 87, 1 })
+    end
+
+    it("is withheld from a lightweight call on a Pi that rejects it", function()
+      old_pi()
+      assert.is_false(has(Builder.build("hi", { lightweight = true }, nil, {}, nil), "--no-mcp"))
+    end)
+
+    it("is sent on a lightweight call where Pi has an MCP client", function()
+      PiVersion._set(binary, { 1, 9, 0 })
+      assert.is_true(has(Builder.build("hi", { lightweight = true }, nil, {}, nil), "--no-mcp"))
+    end)
+
+    it("is withheld from plan mode on a Pi that rejects it, which keeps the allowlist", function()
+      old_pi()
+      local args = Builder.permission_args({ opts = { permission_mode = "plan" }, config = {}, hook_arg = "/x.js" })
+      assert.same({ "--tools", "read,grep,find,ls,web_fetch,web_search" }, args)
+    end)
+
+    it("follows ai.agents.pi.mcp.enabled = false only where it can", function()
+      local config = { ai = { agents = { pi = { mcp = { enabled = false } } } } }
+      PiVersion._set(binary, { 1, 9, 0 })
+      assert.same({ "--no-mcp" }, Builder.mcp_args({ config = config }))
+      old_pi()
+      assert.same({}, Builder.mcp_args({ config = config }))
+    end)
+  end)
+end)

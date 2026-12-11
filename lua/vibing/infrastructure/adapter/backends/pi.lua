@@ -58,6 +58,7 @@ local M = {
       { kind = "hook_arg", flag = "--extension", unless = "lightweight" },
       { kind = "extra", fn = PiCommandBuilder.permission_args, unless = "lightweight" },
       vim.tbl_extend("force", { kind = "args", when = "lightweight" }, PiCommandBuilder.LIGHTWEIGHT_ARGS),
+      { kind = "extra", fn = PiCommandBuilder.lightweight_mcp_args, when = "lightweight" },
       -- `--` first, because Pi treats leading positional arguments beginning with `-` as flags and
       -- `@`-prefixed ones as file attachments.
       --
