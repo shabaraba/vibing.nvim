@@ -1,6 +1,7 @@
 ---@diagnostic disable: undefined-field
 local Builder = require("vibing.infrastructure.adapter.modules.pi_command_builder")
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
+local Vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
 local helper = require("tests.helpers.adapter_stream")
 
 local function has(argv, token)
@@ -74,6 +75,25 @@ describe("pi harness", function()
       assert.same({ "--no-mcp" }, Builder.mcp_args({ config = config }))
       old_pi()
       assert.same({}, Builder.mcp_args({ config = config }))
+    end)
+  end)
+
+  describe("apply_env", function()
+    local function env_for(opts, config)
+      local env = {}
+      Builder.apply_env(env, opts or {}, config or {})
+      return env
+    end
+
+    it("turns on grep, find and ls", function()
+      local enabled = vim.split(env_for().VIBING_PI_ENABLE_TOOLS, ",")
+      for _, name in ipairs({ "grep", "find", "ls" }) do
+        assert.is_true(vim.tbl_contains(enabled, name), name)
+      end
+    end)
+
+    it("turns nothing on in plan mode, which carries its own --tools allowlist", function()
+      assert.is_nil(env_for({ permission_mode = "plan" }).VIBING_PI_ENABLE_TOOLS)
     end)
   end)
 end)

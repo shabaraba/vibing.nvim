@@ -97,6 +97,12 @@ function M.lightweight_mcp_args(ctx)
   return no_mcp(ctx.config)
 end
 
+--- Pi's default tool set is `read bash edit write`; `grep find ls` exist but stay inactive
+--- (measured on 0.87.1 and 1.9.0). The extension activates them when this names them, so a plan
+--- or degraded run, which carries a `--tools` allowlist, is left exactly as that list says.
+--- @type string
+M.EXTRA_TOOLS = "grep,find,ls"
+
 --- Which session this run continues, and whether it forks.
 ---
 --- An `extra` rather than the `resume` primitive because Pi's fork is a *different flag* carrying
@@ -216,6 +222,10 @@ function M.apply_env(env, opts, config)
 
   local web_search = vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "web_search")
   env.VIBING_PI_WEB_SEARCH = type(web_search) == "string" and web_search ~= "" and web_search or "auto"
+
+  if (opts or {}).permission_mode ~= "plan" then
+    env.VIBING_PI_ENABLE_TOOLS = M.EXTRA_TOOLS
+  end
 end
 
 return M

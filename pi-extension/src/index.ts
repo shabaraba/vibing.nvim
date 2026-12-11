@@ -11,17 +11,23 @@
  * together is what guarantees a tool this file adds cannot outlive the gate this file installs.
  * `pi_command_builder` loads the whole file or none of it.
  *
+ * `tool_activation.ts` turns on the built-in `grep`, `find` and `ls`.
+ *
  * @see ./permission_bridge.ts — the gate, and why Pi needs one at all
  * @see ./web_fetch.ts, ./web_search.ts — what each tool copies from claude, and what it cannot
  */
 
 import { decide } from './permission_bridge.js';
+import { activateTools } from './tool_activation.js';
 import { webFetchTool } from './web_fetch.js';
 import { createWebSearchTool, resolveProvider } from './web_search.js';
 
 interface PiApi {
   on: (event: string, handler: (event: any, ctx: any) => unknown) => void;
   registerTool: (tool: unknown) => void;
+  getActiveTools: () => string[];
+  getAllTools: () => { name: string }[];
+  setActiveTools: (names: string[]) => void;
 }
 
 export default function (pi: PiApi) {
@@ -33,4 +39,6 @@ export default function (pi: PiApi) {
   // explains why, and `backends.pi.web_search` / the credential env vars are how it is turned on.
   const provider = resolveProvider();
   if (provider) pi.registerTool(createWebSearchTool(provider));
+
+  pi.on('session_start', () => activateTools(pi));
 }
