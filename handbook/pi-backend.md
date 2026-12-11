@@ -1,6 +1,7 @@
 # Pi backend
 
-Pi 1.2.0 is the upstream interface this implementation targets; real CLI validation is pending.
+Pi 1.2.0 is the upstream interface this implementation targets. Tool activation, MCP registration and
+extension loading were measured against Pi 1.9.0 and 0.87.1; a full turn through the chat is not yet.
 Install Pi from <https://pi.dev>, run `./build.sh`,
 and choose the backend through `ai.chat.agent` or chat frontmatter `agent: pi`.
 Chats default to resident RPC; helpers and subagent chats use oneshot JSON.
@@ -70,19 +71,22 @@ report is not a new verification result.
 
 ## MCP
 
-Pi 1.2.0 includes an MCP client. The backend does not inject Claude plugin manifests or install
-another MCP bridge. Pi's own `mcp.json` supports stdio and streamable HTTP servers; see
-[the upstream MCP reference](https://pi.dev/docs/latest/mcp).
-Existing user/project Pi configuration remains Pi's responsibility, including project trust.
-Pi normalizes server names to underscores in tool names. Such calls are still subject to the
-vibing.nvim permission extension; there is no special automatic grant for this spelling.
+Pi 1.2.0 includes an MCP client. The extension registers the servers vibing.nvim resolved (the
+bundled `vibing-nvim` server and each plugin's) with `pi.registerMcpServer`, for the session only;
+Pi's `mcp.json` is not written, and a server of the same name there wins. The binding variables
+(`VIBING_NVIM_RPC_PORT`, `VIBING_PROCESS_ID`, ...) are passed explicitly. Pi names the tools
+`mcp__vibing_nvim__<tool>` and runs them through the permission extension like any other tool.
+`pi mcp list` shows the user's file-configured servers only.
+The prompt names `nvim_*` tools only when the bundled server was registered for the run.
+Plan, lightweight and degraded runs disable MCP with `--no-mcp`, which exists from Pi 1.2.0;
+`ai.agents.pi.mcp.enabled = false` disables it as well. On an older Pi no server is registered and
+the flag is not sent.
 
-For the bundled server, configure an explicit server command pointing at the checkout's
-`agent-plugin/mcp-server/bin/run.sh`. The spawned process inherits `VIBING_NVIM_RPC_PORT` from
-vibing.nvim; avoid hard-coding a port. `pi mcp list` checks connection and tool discovery.
-This backend does not send prompts claiming `nvim_*` tools exist when no server was configured.
-Plan, lightweight, and degraded runs disable MCP with `--no-mcp`.
-`ai.agents.pi.mcp.enabled = false` also disables Pi's configured MCP servers.
+## Tool surface
+
+`handbook/configuration.md` → "Pi: the rest of the tool surface". Measured, not documented:
+`grep`/`find`/`ls` are inactive by default on 0.87.1 and 1.9.0; 0.87.1 rejects `--no-mcp`;
+1.9.0 loads the extension, activates the tools and registers the bundled server (`getMcpServers`).
 
 ## Validation status
 

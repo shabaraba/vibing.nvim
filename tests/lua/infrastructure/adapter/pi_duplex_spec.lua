@@ -122,12 +122,52 @@ describe("Pi duplex RPC", function()
     assert.is_nil(result.responses[1].error)
   end)
 
-  it("declines extension dialogs explicitly instead of leaving Pi blocked", function()
-    send()
-    local call = jobs.only_call()
-    ready(call)
-    emit(call, { type = "extension_ui_request", id = "dialog-1", method = "confirm", title = "Confirm" })
-    assert.same({ type = "extension_ui_response", id = "dialog-1", cancelled = true }, last(call))
+  describe("extension dialogs", function()
+    local original_select, original_input, original_notify
+    before_each(function()
+      original_select, original_input, original_notify = vim.ui.select, vim.ui.input, vim.notify
+    end)
+    after_each(function()
+      vim.ui.select, vim.ui.input, vim.notify = original_select, original_input, original_notify
+    end)
+
+    local function ready_call()
+      send()
+      local call = jobs.only_call()
+      ready(call)
+      return call
+    end
+
+    it("answers a select with the option the user picked", function()
+      vim.ui.select = function(items, _, on_choice) on_choice(items[2]) end
+      local call = ready_call()
+      emit(call, { type = "extension_ui_request", id = "d1", method = "select", title = "Pick", options = { "a", "b" } })
+      assert.same({ type = "extension_ui_response", id = "d1", value = "b" }, last(call))
+    end)
+
+    it("answers a confirm with a boolean", function()
+      vim.ui.select = function(items, _, on_choice) on_choice(items[1]) end
+      local call = ready_call()
+      emit(call, { type = "extension_ui_request", id = "d2", method = "confirm", title = "Sure?" })
+      assert.same({ type = "extension_ui_response", id = "d2", confirmed = true }, last(call))
+    end)
+
+    it("answers cancelled when the user dismisses the prompt", function()
+      vim.ui.input = function(_, on_confirm) on_confirm(nil) end
+      local call = ready_call()
+      emit(call, { type = "extension_ui_request", id = "d3", method = "input", title = "Name" })
+      assert.same({ type = "extension_ui_response", id = "d3", cancelled = true }, last(call))
+    end)
+
+    it("shows notify as a notification and sends nothing back", function()
+      local shown
+      vim.notify = function(message) shown = message end
+      local call = ready_call()
+      local before = #call.stdin
+      emit(call, { type = "extension_ui_request", id = "d4", method = "notify", message = "hi", notifyType = "info" })
+      assert.equals("hi", shown)
+      assert.equals(before, #call.stdin)
+    end)
   end)
 
   it("cancels startup without sending a prompt after abort", function()

@@ -1149,8 +1149,10 @@ pi                                                              *vibing-pi*
     ai.agents.pi.extensions.provider to your models.json provider name.
     ai.agents.pi.path optionally selects the executable.
     See handbook/pi-backend.md for local model setup and manual verification.
-    Pi's own mcp.json is supported. Claude plugin MCP servers are not
-    injected.
+    Pi 1.2.0+ also gets vibing.nvim's MCP server (`nvim_*` tools),
+    registered per session by the extension; Pi's own mcp.json still works.
+    The extension adds grep/find/ls, `todo_write` and `task` (a subagent in
+    a separate pi process); see handbook/configuration.md.
 
 All implement the same adapter interface (`execute`, `stream`, `cancel`,
 `supports`); flags and stream formats differ.

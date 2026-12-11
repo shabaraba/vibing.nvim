@@ -16,12 +16,20 @@
  */
 
 import { decide } from './permission_bridge.js';
+import { registerMcpServers } from './mcp_servers.js';
+import { isSubagent, taskTool } from './task_tool.js';
+import { activateTools } from './tool_activation.js';
+import { todoWriteTool } from './todo_tool.js';
 import { webFetchTool } from './web_fetch.js';
 import { createWebSearchTool, resolveProvider } from './web_search.js';
 
 interface PiApi {
   on: (event: string, handler: (event: any, ctx: any) => unknown) => void;
   registerTool: (tool: unknown) => void;
+  registerMcpServer?: (name: string, config: unknown) => void;
+  getActiveTools: () => string[];
+  getAllTools: () => { name: string }[];
+  setActiveTools: (names: string[]) => void;
 }
 
 export default function (pi: PiApi) {
@@ -33,4 +41,12 @@ export default function (pi: PiApi) {
   // explains why, and `backends.pi.web_search` / the credential env vars are how it is turned on.
   const provider = resolveProvider();
   if (provider) pi.registerTool(createWebSearchTool(provider));
+
+  if (!isSubagent()) {
+    pi.registerTool(todoWriteTool);
+    pi.registerTool(taskTool);
+    registerMcpServers(pi);
+  }
+
+  pi.on('session_start', () => activateTools(pi));
 }

@@ -40,6 +40,8 @@ local NATIVE_TO_CANONICAL = {
   ls = "Glob",
   web_fetch = "WebFetch",
   web_search = "WebSearch",
+  todo_write = "TodoWrite",
+  task = "Task",
 }
 
 --- Where Pi puts the path a tool is about. One key across every file tool (`read`, `edit`, `write`,

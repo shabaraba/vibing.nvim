@@ -277,7 +277,7 @@ test('the extension ships the gate and the tools together', async () => {
     });
 
     assert.equal(typeof registered.handlers.tool_call, 'function');
-    assert.deepEqual(registered.tools, ['web_fetch', 'web_search']);
+    assert.deepEqual(registered.tools, ['web_fetch', 'web_search', 'todo_write', 'task']);
   } finally {
     delete process.env.SEARXNG_URL;
   }

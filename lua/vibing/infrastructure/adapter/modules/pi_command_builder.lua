@@ -2,7 +2,8 @@
 --- @module vibing.infrastructure.adapter.modules.pi_command_builder
 
 local Notify = require("vibing.core.utils.notify")
-local BackgroundJobInstructions = require("vibing.infrastructure.adapter.modules.background_job_instructions")
+local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
+local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local RequestBuilder = require("vibing.infrastructure.adapter.modules.request_builder")
 
 local M = {}
@@ -36,7 +37,6 @@ local PLAN_TOOLS = READ_ONLY_TOOLS .. ",web_fetch,web_search"
 --- @type string[]
 M.LIGHTWEIGHT_ARGS = {
   "--no-tools",
-  "--no-mcp",
   "--no-context-files",
   "--no-skills",
   "--no-extensions",
@@ -75,13 +75,28 @@ function M.provider_args(ctx)
   return { "--provider", provider }
 end
 
+--- @param config Vibing.Config
+--- @return string[]
+local function no_mcp(config)
+  return PiVersion.supports_mcp(config) and { "--no-mcp" } or {}
+end
+
 --- Pi's user/project MCP configuration is opt-out through the common agent setting.
 function M.mcp_args(ctx)
   if vim.tbl_get(ctx.config or {}, "ai", "agents", "pi", "mcp", "enabled") == false then
-    return { "--no-mcp" }
+    return no_mcp(ctx.config)
   end
   return {}
 end
+
+--- @param ctx Vibing.RequestContext
+--- @return string[]
+function M.lightweight_mcp_args(ctx)
+  return no_mcp(ctx.config)
+end
+
+--- @type string
+M.EXTRA_TOOLS = "grep,find,ls,todo_write,task"
 
 --- Which session this run continues, and whether it forks.
 ---
@@ -144,11 +159,11 @@ function M.permission_args(ctx)
         .. "read-only tools: unrestricted, it does not ask before running bash and your "
         .. "permissions rules would not apply to it. Run ./build.sh to build pi-extension/."
     )
-    return { "--no-mcp", "--tools", READ_ONLY_TOOLS }
+    return vim.list_extend(no_mcp(ctx.config), { "--tools", READ_ONLY_TOOLS })
   end
 
   if mode == "plan" then
-    return { "--no-mcp", "--tools", PLAN_TOOLS }
+    return vim.list_extend(no_mcp(ctx.config), { "--tools", PLAN_TOOLS })
   end
   return {}
 end
@@ -162,11 +177,6 @@ end
 ---   run to read-only tools (`permission_args`) rather than running ungated
 --- @return string[]
 function M.build(prompt, opts, session_id, config, extension_path)
-  -- Pi's MCP configuration is its own; vibing.nvim registers no server with it, so the policy is
-  -- the no-tool variant. `--no-context-files` on a lightweight call means that path stays clean.
-  if not (opts and opts.lightweight) then
-    prompt = BackgroundJobInstructions.prefix(prompt, false)
-  end
   return RequestBuilder.build(
     require("vibing.infrastructure.adapter.backends.pi").request,
     prompt,
@@ -202,6 +212,29 @@ function M.apply_env(env, opts, config)
 
   local web_search = vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "web_search")
   env.VIBING_PI_WEB_SEARCH = type(web_search) == "string" and web_search ~= "" and web_search or "auto"
+
+  if (opts or {}).permission_mode ~= "plan" then
+    env.VIBING_PI_ENABLE_TOOLS = M.enabled_tools(config)
+  end
+
+  local ok, binary = pcall(RequestBuilder.binary_path, require("vibing.infrastructure.adapter.backends.pi").request, "pi", config)
+  if ok then
+    env.VIBING_PI_BIN = binary
+  end
+
+  local mcp = PiMcpServers.resolve(opts, config)
+  if next(mcp.servers) then
+    env.VIBING_PI_MCP_SERVERS = vim.json.encode(mcp.servers)
+  end
+end
+
+--- @param config Vibing.Config
+--- @return string
+function M.enabled_tools(config)
+  if vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "subagents") == false then
+    return (M.EXTRA_TOOLS:gsub(",task", ""))
+  end
+  return M.EXTRA_TOOLS
 end
 
 return M
