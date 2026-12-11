@@ -1,6 +1,6 @@
 ---
 name: vibing-chat-recall
-description: Use when a vibing.nvim chat session's context feels lost or discontinuous — after a session reset, a dropped connection, or when Claude's own reasoning no longer matches what was discussed earlier in this conversation. Re-reads this conversation's own chat buffer (the buffer announced via the "Current vibing.nvim chat buffer number:" line in the system prompt) to silently restore context. Also invoke when the user explicitly asks to "remember", "recall", or "re-read the chat history" (in any language). Not for browsing other, unrelated past chat files — use vibing-chat-search for that.
+description: Use when a vibing.nvim chat session's context feels lost or discontinuous — after a session reset, a dropped connection, or when Claude's own reasoning no longer matches what was discussed earlier in this conversation. Re-reads this conversation's own chat buffer (the buffer announced via the "Current vibing.nvim chat buffer number:" line in the system prompt) to restore context and resume the work that was in progress, without the user asking to continue. Also invoke when the user explicitly asks to "remember", "recall", or "re-read the chat history" (in any language). Not for browsing other, unrelated past chat files — use vibing-chat-search for that.
 ---
 
 # vibing-chat-recall
@@ -65,6 +65,17 @@ the context.
 
 ## Responding
 
-Read through the recovered conversation to rebuild context internally. Reply with a short
-one-line acknowledgment only (e.g. "会話履歴を読み直しました。" / "Context restored.") — do not
-summarize the conversation or propose next steps unless the user asks for that separately.
+Read through the recovered conversation to rebuild context internally. Do not summarize it.
+
+Recalling is also taking over. The user should never have to say "continue" or "引き継いで" after
+it: work out from the recovered conversation what was in progress and what the user asked for
+last, and carry on with that step in the same turn.
+
+- Start with a one-line acknowledgment (e.g. "会話履歴を読み直しました。"), then continue the work.
+- Continue only what the conversation already authorizes. If the next step is outward-facing or
+  hard to reverse (a commit, a push, a PR, a deletion) and the user had not asked for it, stop
+  before it and ask.
+- If the recovered conversation does not show a clear next step — the last request was answered,
+  or two readings are equally plausible — say that in one line and ask, rather than inventing work.
+- When the user invoked recall with their own instruction attached, that instruction takes
+  precedence over the inferred next step.
