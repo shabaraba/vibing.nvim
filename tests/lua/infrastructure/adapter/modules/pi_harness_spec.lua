@@ -1,6 +1,7 @@
 ---@diagnostic disable: undefined-field
 local Builder = require("vibing.infrastructure.adapter.modules.pi_command_builder")
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
+local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
 local Vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
 local helper = require("tests.helpers.adapter_stream")
 
@@ -103,6 +104,21 @@ describe("pi harness", function()
 
     it("hands the extension the binary it must start subagents with", function()
       assert.equals(binary, env_for().VIBING_PI_BIN)
+    end)
+
+    it("serialises the resolved MCP servers for the extension", function()
+      local original = PiMcpServers.resolve
+      PiMcpServers.resolve = function()
+        return { servers = { ["vibing-nvim"] = { command = "/run.sh", args = {}, env = {} } }, self_server = "vibing-nvim" }
+      end
+      local env = env_for()
+      PiMcpServers.resolve = original
+      assert.equals("/run.sh", vim.json.decode(env.VIBING_PI_MCP_SERVERS)["vibing-nvim"].command)
+    end)
+
+    it("registers no MCP server on a Pi without a client", function()
+      PiVersion._set(binary, { 0, 87, 1 })
+      assert.is_nil(env_for().VIBING_PI_MCP_SERVERS)
     end)
   end)
 

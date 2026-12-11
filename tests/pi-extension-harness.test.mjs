@@ -79,6 +79,32 @@ test('todo_write replaces the list, defaults activeForm and rejects a bad status
   );
 });
 
+test('MCP servers are registered with the binding variables added', async () => {
+  const { registerMcpServers } = await load('mcp_servers.js');
+  process.env.VIBING_PI_MCP_SERVERS = JSON.stringify({
+    'vibing-nvim': { command: '/run.sh', args: ['a'], env: { KEEP: '1' } },
+    remote: { url: 'https://example.com/mcp' },
+  });
+  process.env.VIBING_NVIM_RPC_PORT = '4242';
+  process.env.VIBING_PROCESS_ID = 'p1';
+  const pi = fakePi();
+  assert.deepEqual(registerMcpServers(pi).sort(), ['remote', 'vibing-nvim']);
+  assert.deepEqual(pi.calls.servers['vibing-nvim'], {
+    command: '/run.sh',
+    args: ['a'],
+    env: { KEEP: '1', VIBING_NVIM_RPC_PORT: '4242', VIBING_PROCESS_ID: 'p1' },
+  });
+  assert.deepEqual(pi.calls.servers.remote, { url: 'https://example.com/mcp' });
+});
+
+test('MCP registration is a no-op on a Pi without registerMcpServer, and on bad input', async () => {
+  const { registerMcpServers, parseServers } = await load('mcp_servers.js');
+  process.env.VIBING_PI_MCP_SERVERS = JSON.stringify({ a: { command: 'x' } });
+  assert.deepEqual(registerMcpServers({}), []);
+  assert.deepEqual(parseServers('{not json'), {});
+  assert.deepEqual(parseServers(undefined), {});
+});
+
 test('the extension registers todo_write and task, but a subagent registers neither', async () => {
   const { default: extension } = await load('index.js');
   const parent = fakePi();

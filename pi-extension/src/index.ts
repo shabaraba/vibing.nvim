@@ -11,7 +11,7 @@
  * together is what guarantees a tool this file adds cannot outlive the gate this file installs.
  * `pi_command_builder` loads the whole file or none of it.
  *
- * `todo_write` and `task` bring the rest of what claude has that Pi lacks;
+ * `todo_write`, `task` and the MCP registration bring the rest of what claude has that Pi lacks;
  * `tool_activation.ts` turns on the built-in `grep`, `find` and `ls`.
  *
  * @see ./permission_bridge.ts — the gate, and why Pi needs one at all
@@ -19,6 +19,7 @@
  */
 
 import { decide } from './permission_bridge.js';
+import { registerMcpServers } from './mcp_servers.js';
 import { isSubagent, taskTool } from './task_tool.js';
 import { activateTools } from './tool_activation.js';
 import { todoWriteTool } from './todo_tool.js';
@@ -28,6 +29,7 @@ import { createWebSearchTool, resolveProvider } from './web_search.js';
 interface PiApi {
   on: (event: string, handler: (event: any, ctx: any) => unknown) => void;
   registerTool: (tool: unknown) => void;
+  registerMcpServer?: (name: string, config: unknown) => void;
   getActiveTools: () => string[];
   getAllTools: () => { name: string }[];
   setActiveTools: (names: string[]) => void;
@@ -44,10 +46,11 @@ export default function (pi: PiApi) {
   if (provider) pi.registerTool(createWebSearchTool(provider));
 
   // A subagent has the gate and the web tools but no way to start another subagent or keep its own
-  // list.
+  // list, and does not connect a second copy of the MCP servers its parent already has.
   if (!isSubagent()) {
     pi.registerTool(todoWriteTool);
     pi.registerTool(taskTool);
+    registerMcpServers(pi);
   }
 
   pi.on('session_start', () => activateTools(pi));

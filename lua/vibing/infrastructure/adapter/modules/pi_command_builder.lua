@@ -3,6 +3,7 @@
 
 local Notify = require("vibing.core.utils.notify")
 local BackgroundJobInstructions = require("vibing.infrastructure.adapter.modules.background_job_instructions")
+local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local RequestBuilder = require("vibing.infrastructure.adapter.modules.request_builder")
 
@@ -230,6 +231,11 @@ function M.apply_env(env, opts, config)
   local ok, binary = pcall(RequestBuilder.binary_path, require("vibing.infrastructure.adapter.backends.pi").request, "pi", config)
   if ok then
     env.VIBING_PI_BIN = binary
+  end
+
+  local mcp = PiMcpServers.resolve(opts, config)
+  if next(mcp.servers) then
+    env.VIBING_PI_MCP_SERVERS = vim.json.encode(mcp.servers)
   end
 end
 
