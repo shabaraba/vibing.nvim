@@ -96,12 +96,17 @@ local PluginScaffold = require("vibing.infrastructure.plugins.scaffold")
 ---  Otherwise the scans win and the probe only fills in what they cannot find: bundled skills.
 ---@field hide? string[] Commands the CLI lists that only act on its interactive terminal.
 
+---@alias Vibing.SkillDirs {path: string, source: "project"|"user"}[]|fun(config: Vibing.Config): {path: string, source: "project"|"user"}[]
+
 ---@class Vibing.SkillSources
 ---@field probe? Vibing.CommandProbe Ask this CLI for its own command list. Declared only where the
 ---  probe was measured to start no turn and leave no session behind: opencode, grok and copilot
 ---  answer over ACP but persist an empty session per probe, so they do not set it.
----@field dirs? {path: string, source: "project"|"user"}[] Skill directories this CLI reads. A
----  relative path is resolved against the editor's cwd, `~` is expanded.
+---@field dirs? Vibing.SkillDirs Skill directories this CLI reads. A relative path is resolved
+---  against the editor's cwd, `~` is expanded. A function receives the resolved config, for a
+---  backend whose roots are the user's own setting (Pi's `extensions.skills`).
+---@field name_prefix? string What the CLI makes the user type before a skill's name (Pi: `skill:`).
+---  Applied to what the directory scans list; a probe's own names are used as the CLI reported them.
 ---@field plugin_skills? boolean This backend receives vibing's plugin skills (through
 ---  `--plugin-dir`, `--skill`, or the prompt listing), so they belong in the menu.
 

@@ -30,6 +30,15 @@ local M = {
   process = "duplex",
   duplex = require("vibing.infrastructure.adapter.modules.pi_duplex_protocol"),
 
+  -- Pi has no probe: `get_commands` exists only on a `--mode rpc` process, which a probe would
+  -- have to start with the session's extensions and skill flags. The roots are what Pi itself
+  -- reads, plus the ones `PiSkillArgs` hands it, and a skill is invoked as `/skill:<name>`.
+  skill_sources = {
+    name_prefix = "skill:",
+    dirs = PiSkillArgs.completion_dirs,
+    plugin_skills = true,
+  },
+
   -- Tool decisions use the extension bridge. MCP server discovery stays in Pi's own config.
   features = {
     streaming = true,
