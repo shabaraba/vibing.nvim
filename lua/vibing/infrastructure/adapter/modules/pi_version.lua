@@ -1,13 +1,7 @@
---- Which Pi release is on this machine, measured once per binary with `pi --version`.
----
---- The flags this backend sends differ by release: `--no-mcp` exists from Pi 1.2.0 and is an
---- `Unknown option` error on 0.87.1 (measured), which fails the whole run rather than ignoring it.
---- A run whose version cannot be measured is treated as current, the release the backend targets.
 --- @module vibing.infrastructure.adapter.modules.pi_version
 
 local M = {}
 
---- Pi's built-in MCP client, `--no-mcp` and `pi.registerMcpServer` all arrive together.
 M.MCP_MINIMUM = { 1, 2, 0 }
 
 --- @type table<string, number[]|false>

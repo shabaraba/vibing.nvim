@@ -1,12 +1,3 @@
-/**
- * `todo_write` — Pi has no task list, where claude has `TodoWrite`.
- *
- * The contract is claude's: one call replaces the whole list, each item has `content`, `status`
- * and `activeForm`. Copying it is what lets the chat render the list as it renders claude's
- * (`pi_tool_vocabulary` maps this name to `TodoWrite`) and lets models trained on the claude tool
- * call it unchanged. The list lives in the call's input, so the transcript is its only state.
- */
-
 const STATUSES = ['pending', 'in_progress', 'completed'] as const;
 type Status = (typeof STATUSES)[number];
 

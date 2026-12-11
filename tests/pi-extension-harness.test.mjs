@@ -1,6 +1,3 @@
-// The Pi extension's tool surface beyond the permission gate: tool activation, `todo_write`,
-// `task` and MCP registration. No model and no real `pi` are involved; `task` is exercised against
-// a stand-in executable that prints the JSONL a real child prints.
 import assert from 'node:assert/strict';
 import test, { before, afterEach } from 'node:test';
 import { execFileSync } from 'node:child_process';

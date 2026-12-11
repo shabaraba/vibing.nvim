@@ -1,8 +1,3 @@
---- The MCP servers a Pi run is handed, and whether the bundled one is among them.
----
---- Pi 1.2.0+ has its own MCP client, configured in `mcp.json`. vibing.nvim does not write that
---- file: the extension registers these servers for the session with `pi.registerMcpServer`, so the
---- user's configuration is never touched. The list travels in `VIBING_PI_MCP_SERVERS`.
 --- @module vibing.infrastructure.adapter.modules.pi_mcp_servers
 
 local PluginDirs = require("vibing.infrastructure.plugins.plugin_dirs")
@@ -28,8 +23,6 @@ end
 --- @field servers table<string, table> name to `{command, args, env}` or `{url}`
 --- @field self_server string|nil registered name of the bundled server
 
---- Deduplicated first-plugin-wins, the precedence `--plugin-dir` gives the other backends.
---- `self_server` is matched by path, not name, so a project plugin cannot pose as the bundled one.
 --- @param opts Vibing.AdapterOpts|nil
 --- @param config Vibing.Config
 --- @return Vibing.PiMcpResolution

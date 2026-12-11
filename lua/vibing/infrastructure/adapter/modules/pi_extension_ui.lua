@@ -1,10 +1,3 @@
---- Pi's extension UI sub-protocol, answered with Neovim's own prompts.
----
---- An extension in RPC mode asks the client for a choice with `extension_ui_request` and blocks
---- until an `extension_ui_response` with the same id arrives. Dialog methods (`select`, `confirm`,
---- `input`, `editor`) are shown with `vim.ui`; fire-and-forget methods (`notify`) become a
---- notification. Anything else is ignored, which Pi allows. A dismissed prompt answers
---- `cancelled`, the value Pi treats the same as an expired timeout.
 --- @module vibing.infrastructure.adapter.modules.pi_extension_ui
 
 local Process = require("vibing.infrastructure.adapter.modules.duplex_process")

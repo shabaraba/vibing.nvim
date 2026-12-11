@@ -1,9 +1,3 @@
---- What a Pi run is told through `--append-system-prompt`.
----
---- Pi has a system-prompt channel, so the policies that other CLIs without one prepend to every
---- prompt travel here once per process: the block is constant for a chat, which keeps Pi's cached
---- prefix stable (#469). The `nvim_*` tools are named only when the bundled MCP server was
---- registered for this run, as `handbook/ADAPTER_DEVELOPMENT.md` requires.
 --- @module vibing.infrastructure.adapter.modules.pi_system_prompt
 
 local AskUserQuestionInstructions = require("vibing.infrastructure.adapter.modules.ask_user_question_instructions")

@@ -40,8 +40,6 @@ local NATIVE_TO_CANONICAL = {
   ls = "Glob",
   web_fetch = "WebFetch",
   web_search = "WebSearch",
-  -- Registered by `pi-extension/src/todo_tool.ts` and `task_tool.ts` with claude's own parameter
-  -- shapes, so the renderer and the rules written for `TodoWrite` / `Task` apply unchanged.
   todo_write = "TodoWrite",
   task = "Task",
 }

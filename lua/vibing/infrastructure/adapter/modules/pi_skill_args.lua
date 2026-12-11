@@ -1,10 +1,3 @@
---- `--skill <dir>` for the skills a Pi run should know about.
----
---- Pi lists a skill's name and description in its own prompt and reads `SKILL.md` on demand, so
---- nothing here has to describe them. Two sources: the `skills/` directory of every resolved
---- vibing plugin, and the directories in `ai.agents.pi.extensions.skills` (for example
---- `~/.claude/skills`, which Pi does not read by itself and which is off by default because each
---- skill's description costs prompt tokens).
 --- @module vibing.infrastructure.adapter.modules.pi_skill_args
 
 local PluginDirs = require("vibing.infrastructure.plugins.plugin_dirs")

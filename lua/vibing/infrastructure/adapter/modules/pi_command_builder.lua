@@ -75,7 +75,6 @@ function M.provider_args(ctx)
   return { "--provider", provider }
 end
 
---- `--no-mcp` where Pi has an MCP client to switch off. Pi 0.87.1 has none and rejects the flag.
 --- @param config Vibing.Config
 --- @return string[]
 local function no_mcp(config)
@@ -90,16 +89,12 @@ function M.mcp_args(ctx)
   return {}
 end
 
---- The lightweight call's MCP fence: no servers connect.
 --- @param ctx Vibing.RequestContext
 --- @return string[]
 function M.lightweight_mcp_args(ctx)
   return no_mcp(ctx.config)
 end
 
---- Pi's default tool set is `read bash edit write`; `grep find ls` exist but stay inactive
---- (measured on 0.87.1 and 1.9.0). The extension activates them when this names them, so a plan
---- or degraded run, which carries a `--tools` allowlist, is left exactly as that list says.
 --- @type string
 M.EXTRA_TOOLS = "grep,find,ls,todo_write,task"
 

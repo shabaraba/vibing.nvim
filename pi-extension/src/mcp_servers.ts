@@ -1,13 +1,3 @@
-/**
- * Registers the MCP servers vibing.nvim resolved for this run (the bundled `vibing-nvim` server
- * and any plugin's) with Pi's built-in MCP client, for this session only. The user's own
- * `mcp.json` is never written, and a server of the same name there takes precedence.
- *
- * `pi.registerMcpServer` exists from Pi 1.2.0; on older Pi there is no MCP client and this does
- * nothing. The variables binding a server to the Neovim that launched the chat are passed
- * explicitly, because an MCP client is free to hand a stdio server a reduced environment.
- */
-
 const SERVERS_VAR = 'VIBING_PI_MCP_SERVERS';
 
 const BOUND_VARS = [

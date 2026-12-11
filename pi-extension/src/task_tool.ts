@@ -1,17 +1,3 @@
-/**
- * `task` — Pi has no subagents, where claude has `Task`.
- *
- * Each call runs a separate `pi --mode json` process with its own context window and returns the
- * text of its final answer. The parameters are claude's (`description`, `prompt`, `subagent_type`)
- * so `pi_tool_vocabulary` can map the name to `Task` and a user's `Task` rules apply.
- *
- * **The child is gated by the same bridge.** It is started with this extension's own bundle, and it
- * inherits the environment the bridge reads, so every tool the child calls reaches
- * `bin/hooks/pre-tool-use.sh` exactly as the parent's do. A child without the bridge would be an
- * ungated Pi, which is what the bridge exists to prevent. `VIBING_PI_SUBAGENT` keeps the child
- * from registering `task` and `todo_write`, so subagents cannot nest.
- */
-
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -65,7 +51,6 @@ function assistantText(message: any): string {
     .join('');
 }
 
-/** Folds the child's JSONL stream into its last assistant text and a count of tool calls. */
 export class ChildStream {
   finalText = '';
   toolCalls = 0;
@@ -135,8 +120,6 @@ function runChild(
         resolve({ stream, code, stderr });
       };
       child.on('close', finish);
-      // A grandchild (a tool's shell) can keep the pipes open after the child is gone; an abort must
-      // not wait for it.
       child.on('exit', (code) => {
         if (signal?.aborted) finish(code);
       });

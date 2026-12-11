@@ -268,14 +268,10 @@ M.AGENTS = {
         default = "auto",
         values = { "auto", "off", "brave", "tavily", "searxng" },
       },
-      -- Extra skill directories handed to Pi with `--skill` (for example `~/.claude/skills`).
-      -- Pi reads `.agents/skills` by itself and not `.claude/skills`; each skill's description
-      -- costs prompt tokens, so nothing is added by default beyond vibing's own plugin skills.
       skills = {
         kind = "string_list",
         default = {},
       },
-      -- Registers the `task` tool, which runs a subagent in a separate `pi` process.
       subagents = {
         kind = "boolean",
         default = true,
