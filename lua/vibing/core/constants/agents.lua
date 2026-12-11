@@ -272,6 +272,11 @@ M.AGENTS = {
         kind = "string_list",
         default = {},
       },
+      mcp_exposure = {
+        kind = "string",
+        default = "direct",
+        values = { "direct", "deferred", "codemode" },
+      },
       subagents = {
         kind = "boolean",
         default = true,

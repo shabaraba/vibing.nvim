@@ -124,6 +124,23 @@ describe("pi harness", function()
     end)
   end)
 
+  describe("pi_mcp_servers exposure", function()
+    it("declares the bundled server's tools directly unless configured otherwise", function()
+      assert.equals("direct", PiMcpServers.bundled_exposure({}))
+      local config = { ai = { agents = { pi = { extensions = { mcp_exposure = "deferred" } } } } }
+      assert.equals("deferred", PiMcpServers.bundled_exposure(config))
+    end)
+
+    it("puts the exposure on the bundled server only", function()
+      PiVersion._set(binary, { 1, 9, 0 })
+      local resolution = PiMcpServers.resolve({ cwd = vim.fn.getcwd() }, {})
+      assert.is_truthy(resolution.self_server)
+      for name, server in pairs(resolution.servers) do
+        assert.equals(name == resolution.self_server and "direct" or nil, server.exposure)
+      end
+    end)
+  end)
+
   describe("pi_system_prompt", function()
     local original
 

@@ -19,6 +19,12 @@ function M.enabled(opts, config)
   return PiVersion.supports_mcp(config)
 end
 
+--- @param config Vibing.Config
+--- @return string
+function M.bundled_exposure(config)
+  return vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "mcp_exposure") or "direct"
+end
+
 --- @class Vibing.PiMcpResolution
 --- @field servers table<string, table> name to `{command, args, env}` or `{url}`
 --- @field self_server string|nil registered name of the bundled server
@@ -41,6 +47,7 @@ function M.resolve(opts, config)
           or { url = server.url }
         if dir == self_dir and not resolution.self_server then
           resolution.self_server = server.name
+          resolution.servers[server.name].exposure = M.bundled_exposure(config)
         end
       end
     end

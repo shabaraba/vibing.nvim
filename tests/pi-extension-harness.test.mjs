@@ -94,6 +94,18 @@ test('MCP servers are registered with the binding variables added', async () => 
   assert.deepEqual(pi.calls.servers.remote, { url: 'https://example.com/mcp' });
 });
 
+test('a server exposure reaches Pi, and is absent when none was asked for', async () => {
+  const { registerMcpServers } = await load('mcp_servers.js');
+  process.env.VIBING_PI_MCP_SERVERS = JSON.stringify({
+    a: { command: '/a.sh', exposure: 'direct' },
+    b: { command: '/b.sh' },
+  });
+  const pi = fakePi();
+  registerMcpServers(pi);
+  assert.equal(pi.calls.servers.a.exposure, 'direct');
+  assert.ok(!('exposure' in pi.calls.servers.b));
+});
+
 test('MCP registration is a no-op on a Pi without registerMcpServer, and on bad input', async () => {
   const { registerMcpServers, parseServers } = await load('mcp_servers.js');
   process.env.VIBING_PI_MCP_SERVERS = JSON.stringify({ a: { command: 'x' } });

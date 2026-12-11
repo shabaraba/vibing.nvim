@@ -11,7 +11,13 @@ interface McpApi {
   registerMcpServer?: (name: string, config: unknown) => void;
 }
 
-type ServerSpec = { command?: string; args?: string[]; env?: Record<string, string>; url?: string };
+type ServerSpec = {
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  exposure?: string;
+};
 
 export function parseServers(raw: string | undefined): Record<string, ServerSpec> {
   if (!raw) return {};
@@ -36,14 +42,17 @@ export function registerMcpServers(pi: McpApi): string[] {
   if (typeof pi.registerMcpServer !== 'function') return [];
   const registered: string[] = [];
   for (const [name, spec] of Object.entries(parseServers(process.env[SERVERS_VAR]))) {
-    const config = spec.command
+    const connection = spec.command
       ? {
           command: spec.command,
           args: spec.args ?? [],
           env: { ...spec.env, ...boundEnvironment() },
         }
       : { url: spec.url };
-    pi.registerMcpServer(name, config);
+    pi.registerMcpServer(
+      name,
+      spec.exposure ? { ...connection, exposure: spec.exposure } : connection
+    );
     registered.push(name);
   }
   return registered;
