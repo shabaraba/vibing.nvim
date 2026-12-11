@@ -198,11 +198,18 @@ if [ "$NODE_VERSION" -lt 18 ]; then
     echo "[vibing.nvim] Warning: Node.js version 18+ recommended (found: $("$NODE_EXECUTABLE" -v))"
 fi
 
-# Check if npm is installed
-if ! command -v npm &> /dev/null; then
-    echo "[vibing.nvim] Error: npm not found. Please install npm"
+# The repository's lockfiles are pnpm's, and a node_modules that pnpm laid out (symlinks into
+# .pnpm) makes `npm install` crash inside arborist. So pnpm is preferred and npm is the fallback
+# for a machine that has only npm.
+if command -v pnpm &> /dev/null; then
+    PACKAGE_MANAGER=pnpm
+elif command -v npm &> /dev/null; then
+    PACKAGE_MANAGER=npm
+else
+    echo "[vibing.nvim] Error: neither pnpm nor npm found. Please install pnpm (or npm)"
     exit 1
 fi
+echo "[vibing.nvim] Using $PACKAGE_MANAGER"
 
 # Check if MCP directory exists
 if [ ! -d "$MCP_DIR" ]; then
@@ -234,12 +241,28 @@ readonly NPM_QUIET_FLAGS=(--no-audit --no-fund --silent)
 # commits and that would change the MCP server's build fingerprint.
 readonly NPM_INSTALL_FLAGS=("${NPM_QUIET_FLAGS[@]}" --no-package-lock)
 
+install_dependencies() {
+    if [ "$PACKAGE_MANAGER" = pnpm ]; then
+        pnpm install --reporter=silent --config.confirmModulesPurge=false
+    else
+        npm install "${NPM_INSTALL_FLAGS[@]}"
+    fi
+}
+
+run_build_script() {
+    if [ "$PACKAGE_MANAGER" = pnpm ]; then
+        pnpm run --silent build
+    else
+        npm run build --silent
+    fi
+}
+
 # Install root dependencies. Nothing at the root is bundled any more -- the only build left is
 # the MCP server's, below, and agent-plugin/mcp-server/package.json declares its own runtime
 # dependencies (#792) rather than relying on this install to hoist them.
 echo "[vibing.nvim] Installing root dependencies..."
 cd "$SCRIPT_DIR"
-npm install "${NPM_INSTALL_FLAGS[@]}"
+install_dependencies
 
 # One-shot cleanup for checkouts that predate the mote removal. The integration is
 # gone (diffs come from a per-request git tree snapshot now), so these downloaded
@@ -250,10 +273,10 @@ rm -f bin/mote-darwin-arm64 bin/mote-darwin-x64 bin/mote-linux-arm64 bin/mote-li
 cd "$MCP_DIR"
 
 echo "[vibing.nvim] Installing MCP server dependencies..."
-npm install "${NPM_INSTALL_FLAGS[@]}"
+install_dependencies
 
 echo "[vibing.nvim] Building TypeScript..."
-npm run build --silent
+run_build_script
 
 # Record the fingerprint run.mjs's self-build check compares against (same
 # algorithm, via bin/build-fingerprint.mjs), so run.mjs recognizes this build as
