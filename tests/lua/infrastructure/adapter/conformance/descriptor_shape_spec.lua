@@ -68,8 +68,12 @@ describe("conformance: descriptor shape", function()
         if sources == nil then
           return
         end
+        local dirs = sources.dirs
+        if type(dirs) == "function" then
+          dirs = dirs(require("vibing.config").get())
+        end
         assert.is_true(
-          sources.probe ~= nil or sources.plugin_skills == true or #(sources.dirs or {}) > 0,
+          sources.probe ~= nil or sources.plugin_skills == true or #(dirs or {}) > 0,
           def.id .. " declares skill_sources with nothing in them"
         )
         if sources.probe ~= nil then
@@ -80,7 +84,7 @@ describe("conformance: descriptor shape", function()
             def.id .. " probe names an unknown protocol: " .. tostring(sources.probe.protocol)
           )
         end
-        for _, dir in ipairs(sources.dirs or {}) do
+        for _, dir in ipairs(dirs or {}) do
           assert.equals("string", type(dir.path), def.id .. " skill dir has no path")
           assert.is_true(dir.source == "project" or dir.source == "user", def.id .. " skill dir has no source")
         end

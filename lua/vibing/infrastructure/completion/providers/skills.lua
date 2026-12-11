@@ -91,11 +91,14 @@ function M._sources_for(agent)
 end
 
 ---`{path, source}` entries resolved against the editor's cwd.
----@param dirs {path: string, source: "project"|"user"}[]|nil
+---@param dirs Vibing.SkillDirs|nil
 ---@return {dir: string, source: "project"|"user"}[]
 local function resolve_dirs(dirs)
   local cwd = vim.fn.getcwd(-1, -1)
   local out = {}
+  if type(dirs) == "function" then
+    dirs = dirs(require("vibing.config").get())
+  end
   for _, entry in ipairs(dirs or {}) do
     local path = entry.path
     if path:sub(1, 1) ~= "/" and not path:match("^~") then
@@ -216,6 +219,7 @@ end
 ---@return Vibing.CompletionItem[]
 local function scan_skills(agent, sources)
   local items = {}
+  local prefix = sources.name_prefix or ""
 
   -- Whose description wins the dedup below. A CLI that namespaces plugin skills and marks user and
   -- project ones (claude) is heard first -- the same skill, described the way the CLI describes
@@ -236,13 +240,13 @@ local function scan_skills(agent, sources)
         local skill = parse_skill(skill_file)
         if skill then
           table.insert(items, {
-            word = skill.name,
-            label = "/" .. skill.name,
+            word = prefix .. skill.name,
+            label = "/" .. prefix .. skill.name,
             kind = "Skill",
             description = skill.description,
             detail = dir_info.source,
             source = dir_info.source,
-            filterText = skill.name,
+            filterText = prefix .. skill.name,
           })
         end
       end
@@ -258,13 +262,13 @@ local function scan_skills(agent, sources)
     for _, entry in ipairs(PluginDirs.resolve_entries(vim.fn.getcwd(-1, -1), config)) do
       for _, skill in ipairs(PluginContents.skills(entry.path)) do
         table.insert(items, {
-          word = skill.name,
-          label = "/" .. skill.name,
+          word = prefix .. skill.name,
+          label = "/" .. prefix .. skill.name,
           kind = "Skill",
           description = skill.description,
           detail = entry.name,
           source = "plugin",
-          filterText = skill.name,
+          filterText = prefix .. skill.name,
         })
       end
     end

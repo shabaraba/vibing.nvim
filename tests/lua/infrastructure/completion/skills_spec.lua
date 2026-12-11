@@ -107,7 +107,6 @@ describe("skills provider sources", function()
   end)
 
   it("contributes nothing for a backend that declares no sources", function()
-    assert.same({}, Skills._sources_for("pi"))
     assert.same({}, Skills._sources_for("not-a-backend"))
   end)
 end)
@@ -186,5 +185,44 @@ describe("skills provider CLI command list", function()
     local items = Skills._to_items({ { description = "No name" }, { name = "" }, "not a table" })
 
     assert.are.equal(0, #items)
+  end)
+end)
+
+describe("skills provider for pi", function()
+  local root
+  local Config = require("vibing.config")
+  local original_get
+
+  before_each(function()
+    root = vim.fn.tempname()
+    Fs.ensure_dir(root .. "/unslop")
+    vim.fn.writefile({ "---", "name: unslop", "description: Fix AI-looking UI", "---" }, root .. "/unslop/SKILL.md")
+    original_get = Config.get
+    Config.get = function()
+      local config = vim.deepcopy(original_get())
+      config.ai.agents.pi.extensions.skills = { root }
+      return config
+    end
+  end)
+
+  after_each(function()
+    Config.get = original_get
+    vim.fn.delete(root, "rf")
+  end)
+
+  it("offers a skill under the name pi accepts, from the root the user configured", function()
+    local words = {}
+    for _, item in ipairs(Skills._scan_skills("pi", Skills._sources_for("pi"))) do
+      words[item.word] = item
+    end
+
+    assert.is_truthy(words["skill:unslop"])
+    assert.equals("/skill:unslop", words["skill:unslop"].label)
+    assert.is_nil(words["unslop"])
+  end)
+
+  it("leaves other backends' names unprefixed", function()
+    assert.is_nil(Skills._sources_for("commandcode").name_prefix)
+    assert.is_nil(Skills._sources_for("codex").name_prefix)
   end)
 end)
