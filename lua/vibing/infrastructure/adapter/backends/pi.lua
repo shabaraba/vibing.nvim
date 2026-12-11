@@ -20,6 +20,7 @@
 
 local PiCommandBuilder = require("vibing.infrastructure.adapter.modules.pi_command_builder")
 local PiEventProcessor = require("vibing.infrastructure.adapter.modules.pi_event_processor")
+local PiSkillArgs = require("vibing.infrastructure.adapter.modules.pi_skill_args")
 local PiSystemPrompt = require("vibing.infrastructure.adapter.modules.pi_system_prompt")
 local ToolVocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
 
@@ -61,6 +62,7 @@ local M = {
       vim.tbl_extend("force", { kind = "args", when = "lightweight" }, PiCommandBuilder.LIGHTWEIGHT_ARGS),
       { kind = "extra", fn = PiCommandBuilder.lightweight_mcp_args, when = "lightweight" },
       { kind = "extra", fn = PiSystemPrompt.args, unless = "lightweight" },
+      { kind = "extra", fn = PiSkillArgs.args, unless = "lightweight" },
       -- `--` first, because Pi treats leading positional arguments beginning with `-` as flags and
       -- `@`-prefixed ones as file attachments.
       --

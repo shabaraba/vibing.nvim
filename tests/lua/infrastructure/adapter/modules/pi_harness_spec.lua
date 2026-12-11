@@ -3,6 +3,7 @@ local Builder = require("vibing.infrastructure.adapter.modules.pi_command_builde
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
 local PiSystemPrompt = require("vibing.infrastructure.adapter.modules.pi_system_prompt")
+local PiSkillArgs = require("vibing.infrastructure.adapter.modules.pi_skill_args")
 local Vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
 local helper = require("tests.helpers.adapter_stream")
 
@@ -174,6 +175,24 @@ describe("pi harness", function()
     end)
   end)
 
+  describe("pi_skill_args", function()
+    it("passes each existing configured directory once and skips missing ones", function()
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir, "p") -- mkdir-ok: tests root it at tempname()
+      local config = { ai = { agents = { pi = { extensions = { skills = { dir, dir, dir .. "/absent" } } } } } }
+      local args = PiSkillArgs.args({ opts = {}, config = config })
+      local count = 0
+      for index, token in ipairs(args) do
+        if token == "--skill" and args[index + 1] == dir then
+          count = count + 1
+        end
+      end
+      assert.equals(1, count)
+      assert.is_false(has(args, dir .. "/absent"))
+      vim.fn.delete(dir, "rf")
+    end)
+  end)
+
   describe("tool vocabulary", function()
     it("maps the two tools this backend adds onto claude's names", function()
       assert.equals("TodoWrite", Vocabulary.to_canonical("todo_write"))
@@ -182,9 +201,10 @@ describe("pi harness", function()
   end)
 
   describe("descriptor", function()
-    it("keeps the system prompt off a lightweight call", function()
+    it("keeps the system prompt and skills off a lightweight call", function()
       local argv = Builder.build("hi", { lightweight = true }, nil, {}, nil)
       assert.is_false(has(argv, "--append-system-prompt"))
+      assert.is_false(has(argv, "--skill"))
     end)
 
     it("puts the system prompt on an ordinary call, on both transports", function()
