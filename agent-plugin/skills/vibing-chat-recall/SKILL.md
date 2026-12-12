@@ -1,6 +1,6 @@
 ---
 name: vibing-chat-recall
-description: Use when a vibing.nvim chat session's context feels lost or discontinuous — after a session reset, a dropped connection, or when Claude's own reasoning no longer matches what was discussed earlier in this conversation. Re-reads this conversation's own chat buffer (the buffer announced via the "Current vibing.nvim chat buffer number:" line in the system prompt) to restore context and resume the work that was in progress, without the user asking to continue. Also invoke when the user explicitly asks to "remember", "recall", or "re-read the chat history" (in any language). Not for browsing other, unrelated past chat files — use vibing-chat-search for that.
+description: Use when a vibing.nvim chat session's context feels lost or discontinuous — after a session reset, a dropped connection, or when Claude's own reasoning no longer matches what was discussed earlier in this conversation. Re-reads this conversation's own chat buffer (the buffer announced via the "Current vibing.nvim chat buffer number:" line in the system prompt) to restore context and resume the work in progress, without the user asking to continue. Also invoke when the user explicitly asks to "remember", "recall", or "re-read the chat history" (in any language). Not for browsing other, unrelated past chat files — use vibing-chat-search for that.
 ---
 
 # vibing-chat-recall
@@ -68,13 +68,17 @@ the context.
 Read through the recovered conversation to rebuild context internally. Do not summarize it.
 
 Recalling is also taking over. The user should never have to say "continue" or "引き継いで" after
-it: work out from the recovered conversation what was in progress and what the user asked for
-last, and carry on with that step in the same turn.
+it: work out from the recovered conversation what was in progress and what the user asked for last.
 
-- Start with a one-line acknowledgment (e.g. "会話履歴を読み直しました。"), then continue the work.
+- Start with a one-line acknowledgment (e.g. "会話履歴を読み直しました。"), then continue the work in
+  the same turn.
 - Continue only what the conversation already authorizes. If the next step is outward-facing or
   hard to reverse (a commit, a push, a PR, a deletion) and the user had not asked for it, stop
   before it and ask.
+- A tool call whose result is missing from the recovered buffer may already have run — the result
+  is written only once the tool finishes. Before repeating such an outward-facing action, check
+  its current state (the branch, the PR, the file). If the state cannot be determined, stop and
+  ask instead of repeating it.
 - If the recovered conversation does not show a clear next step — the last request was answered,
   or two readings are equally plausible — say that in one line and ask, rather than inventing work.
 - When the user invoked recall with their own instruction attached, that instruction takes
