@@ -241,6 +241,35 @@ describe("pi_command_builder", function()
       assert.equals("auto", env.VIBING_PI_WEB_SEARCH)
     end)
 
+    it("hands the compaction threshold to the extension when compaction is enabled", function()
+      local env = {}
+      Builder.apply_env(
+        env,
+        {},
+        { chat = { context = { compaction = { enabled = true, threshold_tokens = 150000 } } } }
+      )
+      assert.equals("150000", env.VIBING_PI_COMPACT_AT)
+    end)
+
+    it("falls back to the shared default threshold when none is set", function()
+      local env = {}
+      Builder.apply_env(env, {}, { chat = { context = { compaction = { enabled = true } } } })
+      assert.equals(
+        tostring(require("vibing.core.utils.token_usage").DEFAULT_AUTO_COMPACT_AT),
+        env.VIBING_PI_COMPACT_AT
+      )
+    end)
+
+    it("sets no threshold while compaction is disabled or switched off by a non-positive value", function()
+      local disabled = {}
+      Builder.apply_env(disabled, {}, { chat = { context = { compaction = { enabled = false, threshold_tokens = 1 } } } })
+      assert.is_nil(disabled.VIBING_PI_COMPACT_AT)
+
+      local off = {}
+      Builder.apply_env(off, {}, { chat = { context = { compaction = { enabled = true, threshold_tokens = 0 } } } })
+      assert.is_nil(off.VIBING_PI_COMPACT_AT)
+    end)
+
     it("carries the provider name and never a credential", function()
       -- The keys stay in the user's own environment. A search API key routed through setup() is a
       -- key in a dotfiles repository, and this is the only place it could have been put.
