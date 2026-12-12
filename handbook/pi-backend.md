@@ -88,6 +88,20 @@ the flag is not sent.
 `grep`/`find`/`ls` are inactive by default on 0.87.1 and 1.9.0; 0.87.1 rejects `--no-mcp`;
 1.9.0 loads the extension, activates the tools and registers the bundled server (`getMcpServers`).
 
+## Loop guard
+
+`modules/pi_loop_guard.lua`, fed from `pi_duplex_protocol.process_line`, ends a run that is stuck.
+It trips on 5 identical `tool_execution_start` events in a row (same tool, same arguments) or on 2
+consecutive assistant messages whose only content is blank or quote-only thinking and text. A trip
+sends `abort` once and completes the turn with an error naming the loop, so it is shown as a failure
+and not as a cancellation.
+
+It exists because of a session on Command Code's `deepseek/deepseek-v4.1-flash`: the model said it
+would call `nvim_job_start` and emitted the same `bash` call 12 times, then produced blank output and
+the gateway ended the stream with `stop_reason: "repetition"`. Pi's Anthropic Messages mapper throws
+`Unhandled stop reason: repetition` on that value, so the user saw an opaque error after the run had
+already spent its tokens. The gateway's own criterion for `repetition` is undocumented.
+
 ## Validation status
 
 Pi実機での検証はユーザー指示により未実施扱いです。
