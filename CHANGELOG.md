@@ -113,6 +113,27 @@
   defaults to `true`: it spends no tokens, and a warning about a change you cannot otherwise see is
   useless if it is off until you ask for it. Set it to `false` to stop the warning and its probe.
 
+## 6.3.0 (2026-12-12)
+
+## What's Changed
+* feat(integrations): show chat status marks in the pile.nvim sidebar by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/969
+* fix(rpc): keep another Neovim from deleting or overwriting a running instance's comm dir by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/983
+* feat(integrations): group a worktree chat and its files in pile by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/982
+* feat(mcp): expose pile groups and window colors through MCP tools by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/981
+* fix(integrations): make pile status marks distinguishable and mark idle chats by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/978
+* feat(integrations): open a turn's modified files as a pile group by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/979
+* feat(integrations): add buffers selected in the pile sidebar to the chat context by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/980
+* feat(permissions): add trust_background_jobs to skip the Bash prompt for nvim_job_start by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/985
+* feat(pi): bring claude-level tools and harness to the Pi backend by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/988
+* fix(build): prefer pnpm over npm when installing dependencies by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/987
+* fix(chat): refuse to send when the chat's frontmatter cannot be read by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/989
+* feat(completion): offer Pi's skills in the slash menu as /skill:<name> by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/990
+* feat(skills): make vibing-chat-recall resume the work in progress by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/991
+* feat(pi): stop looping runs and compact Pi sessions at the configured threshold by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/992
+
+
+**Full Changelog**: https://github.com/shabaraba/vibing.nvim/compare/v6.2.0...v6.3.0
+
 ## 6.2.0 (2026-12-04)
 
 ## What's Changed
