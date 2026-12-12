@@ -15,6 +15,7 @@
  * @see ./web_fetch.ts, ./web_search.ts — what each tool copies from claude, and what it cannot
  */
 
+import { registerAutoCompact } from './auto_compact.js';
 import { decide } from './permission_bridge.js';
 import { registerMcpServers } from './mcp_servers.js';
 import { isSubagent, taskTool } from './task_tool.js';
@@ -43,6 +44,7 @@ export default function (pi: PiApi) {
   if (provider) pi.registerTool(createWebSearchTool(provider));
 
   if (!isSubagent()) {
+    registerAutoCompact(pi);
     pi.registerTool(todoWriteTool);
     pi.registerTool(taskTool);
     registerMcpServers(pi);

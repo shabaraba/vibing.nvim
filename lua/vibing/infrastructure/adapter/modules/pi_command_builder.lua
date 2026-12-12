@@ -217,6 +217,11 @@ function M.apply_env(env, opts, config)
     env.VIBING_PI_ENABLE_TOOLS = M.enabled_tools(config)
   end
 
+  local compact_at = M.compact_threshold(config)
+  if compact_at then
+    env.VIBING_PI_COMPACT_AT = tostring(compact_at)
+  end
+
   local ok, binary = pcall(RequestBuilder.binary_path, require("vibing.infrastructure.adapter.backends.pi").request, "pi", config)
   if ok then
     env.VIBING_PI_BIN = binary
@@ -226,6 +231,20 @@ function M.apply_env(env, opts, config)
   if next(mcp.servers) then
     env.VIBING_PI_MCP_SERVERS = vim.json.encode(mcp.servers)
   end
+end
+
+--- @param config Vibing.Config|nil
+--- @return integer|nil
+function M.compact_threshold(config)
+  local compaction = vim.tbl_get(config or {}, "chat", "context", "compaction")
+  if type(compaction) ~= "table" or not compaction.enabled then
+    return nil
+  end
+  local at = tonumber(compaction.threshold_tokens) or require("vibing.core.utils.token_usage").DEFAULT_AUTO_COMPACT_AT
+  if at <= 0 then
+    return nil
+  end
+  return math.floor(at)
 end
 
 --- @param config Vibing.Config

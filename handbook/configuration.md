@@ -990,7 +990,7 @@ context warnings remain independently controlled.
 
 ### Automatic compaction
 
-`chat.context.compaction` uses one setting for the two backends that expose compaction:
+`chat.context.compaction` uses one setting for the three backends that expose compaction:
 
 ```lua
 chat = {
@@ -1030,7 +1030,15 @@ still works even though Codex's JSONL stream does not expose the current context
 `chat.context.warn_tokens`. Lightweight utility calls such as title generation and `/summarize` do not inherit
 the chat threshold.
 
-`enabled = false` means vibing.nvim supplies no override. It does not disable either CLI's own
+On **Pi**, the threshold travels to the bundled extension as `VIBING_PI_COMPACT_AT`. When a run ends
+with the context at or above it, the extension starts Pi's own compaction (`ctx.compact()`), which
+runs after `agent_settled`, so the turn you are reading is already complete. Pi's built-in
+compaction stays on as well, but it fires only `reserveTokens` (16384) short of the model's declared
+`contextWindow`, which for a 1M-window model is far later than `threshold_tokens`. Measured with a
+real Pi: a session below Pi's `keepRecentTokens` (20000) answers "Nothing to compact", and a larger
+one gets a summary.
+
+`enabled = false` means vibing.nvim supplies no override. It does not disable any CLI's own
 default near-limit compaction. `at <= 0` likewise disables vibing.nvim's trigger/override.
 
 For Claude, `threshold_tokens` sits above `chat.context.warn_tokens` deliberately. The warning is where you get to choose

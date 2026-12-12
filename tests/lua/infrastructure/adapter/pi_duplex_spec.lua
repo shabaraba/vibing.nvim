@@ -113,6 +113,81 @@ describe("Pi duplex RPC", function()
     assert.equals("recovered", second.responses[1].content)
   end)
 
+  describe("a model stuck in a loop", function()
+    local function bash_call(call, command)
+      emit(call, { type = "tool_execution_start", toolCallId = "t", toolName = "bash", args = { command = command } })
+    end
+
+    it("aborts the run and ends the turn with an error that names the loop", function()
+      local result = send()
+      local call = jobs.only_call()
+      ready(call)
+      text(call, "working")
+      for _ = 1, 5 do
+        bash_call(call, "rm -f /tmp/x")
+      end
+      assert.equals("abort", last(call).type)
+      assert.equals(1, #result.responses)
+      assert.is_truthy(result.responses[1].error:find("bash", 1, true))
+      assert.is_falsy(result.responses[1]._cancelled)
+      assert.equals("working", result.responses[1].content)
+    end)
+
+    it("aborts once, however many more calls the dying run still emits", function()
+      send()
+      local call = jobs.only_call()
+      ready(call)
+      for _ = 1, 8 do
+        bash_call(call, "rm -f /tmp/x")
+      end
+      local aborts = 0
+      for _, sent in ipairs(jobs.sent(call)) do
+        if sent.type == "abort" then
+          aborts = aborts + 1
+        end
+      end
+      assert.equals(1, aborts)
+    end)
+
+    it("does not carry the count into the next turn on the same process", function()
+      local first = send()
+      local call = jobs.only_call()
+      ready(call)
+      for _ = 1, 5 do
+        bash_call(call, "rm -f /tmp/x")
+      end
+      emit(call, { type = "agent_settled" })
+      assert.is_truthy(first.responses[1].error)
+
+      local second = send()
+      assert.equals(first.process, second.process)
+      reply(call, { disposition = "started" })
+      for _ = 1, 4 do
+        bash_call(call, "rm -f /tmp/x")
+      end
+      emit(call, { type = "agent_settled" })
+      assert.equals(1, #second.responses)
+      assert.is_nil(second.responses[1].error)
+    end)
+
+    it("ends the turn on repeated blank assistant messages", function()
+      local result = send()
+      local call = jobs.only_call()
+      ready(call)
+      for _ = 1, 2 do
+        emit(call, {
+          type = "message_end",
+          message = {
+            role = "assistant",
+            content = { { type = "thinking", thinking = '" "' }, { type = "text", text = '" "' } },
+          },
+        })
+      end
+      assert.equals(1, #result.responses)
+      assert.is_truthy(result.responses[1].error:find("blank", 1, true))
+    end)
+  end)
+
   it("finishes handled prompts without waiting for a run that will never start", function()
     local result = send()
     local call = jobs.only_call()
