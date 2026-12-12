@@ -35,6 +35,7 @@ describe("recall handler", function()
     assert.matches("Re%-read this chat's own buffer", expanded)
     assert.matches("resume the work in progress", expanded)
     assert.matches("outward%-facing", expanded)
+    assert.matches("check whether it took effect", expanded)
     assert.is_nil(expanded:match("acknowledgment only"))
   end)
 

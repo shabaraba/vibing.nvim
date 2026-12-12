@@ -75,10 +75,10 @@ it: work out from the recovered conversation what was in progress and what the u
 - Continue only what the conversation already authorizes. If the next step is outward-facing or
   hard to reverse (a commit, a push, a PR, a deletion) and the user had not asked for it, stop
   before it and ask.
-- A tool call whose result is missing from the recovered buffer may already have run — the result
-  is written only once the tool finishes. Before repeating such an outward-facing action, check
-  its current state (the branch, the PR, the file). If the state cannot be determined, stop and
-  ask instead of repeating it.
+- An action asked for with no recorded success may already have run: a tool call is written only
+  when it finishes, so one that never finished leaves no trace. Before redoing anything unsafe to
+  repeat (a commit, a push, a PR, a deletion, or a local append), check whether it took effect —
+  the branch, the PR, the file. If the state is unclear, stop and ask.
 - If the recovered conversation does not show a clear next step — the last request was answered,
   or two readings are equally plausible — say that in one line and ask, rather than inventing work.
 - When the user invoked recall with their own instruction attached, that instruction takes

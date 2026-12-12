@@ -4,7 +4,8 @@ local RECALL_PROMPT = "Re-read this chat's own buffer to restore the conversatio
   .. "(the vibing-chat-recall skill describes how, where it is available). "
   .. "Then reply with a one-line acknowledgment and resume the work in progress in the same turn: "
   .. "continue only what the conversation already authorizes, ask before an outward-facing or "
-  .. "hard-to-reverse step the user did not request, and ask if there is no clear next step."
+  .. "hard-to-reverse step the user did not request; before redoing an action with no recorded "
+  .. "result, check whether it took effect. Ask if there is no clear next step."
 
 ---frontmatterの `agent` / `model` を引き継ぎ先として、このチャットの履歴を読み直させる。
 ---session_idは捨てる。別のバックエンドやモデルは前のセッションを再開できないので、
