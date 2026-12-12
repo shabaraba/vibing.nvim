@@ -555,7 +555,8 @@ Type these on their own line in a chat buffer and send with `<CR>`:
 /permission [mode]      Set the permission mode
 /new-session            Forget the session and start fresh
 /recall                 Forget the session, then re-read this chat on the
-                        agent and model now in the frontmatter
+                        agent and model now in the frontmatter and resume
+                        the work in progress
 
 `/allow`, `/deny` and `/ask` accept granular patterns such as `Bash(git:*)`,
 `Read(src/**/*.ts)` and `WebFetch(github.com)`; prefix a tool with `-` to
