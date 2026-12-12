@@ -6,6 +6,7 @@
 local ExtensionUi = require("vibing.infrastructure.adapter.modules.pi_extension_ui")
 local Process = require("vibing.infrastructure.adapter.modules.duplex_process")
 local Processor = require("vibing.infrastructure.adapter.modules.pi_event_processor")
+local LoopGuard = require("vibing.infrastructure.adapter.modules.pi_loop_guard")
 local Routing = require("vibing.infrastructure.adapter.modules.duplex_routing")
 local Outcome = require("vibing.infrastructure.adapter.modules.turn_outcome")
 local M = {}
@@ -46,12 +47,22 @@ local function request(record, command, fields, callback)
   return true
 end
 
+local function stop_looping(record, reason)
+  local turn = record._turn
+  if not turn then
+    return
+  end
+  M.interrupt(record)
+  turn.complete(Outcome.ended(Routing.ids_of(record, turn), table.concat(turn.context.output, ""), reason))
+end
+
 function M.send_prompt(record, prompt, _params)
   record._pi_rpc = record._pi_rpc or { seq = 0, pending = {} }
   local rpc = record._pi_rpc
   rpc.interrupted = false
   rpc.active = false
   rpc.aborted = false
+  rpc.guard = LoopGuard.new()
   -- These announcements belong to each response, not to the lifetime of the process.
   record.decoder_state.announced_first_response = nil
   record.decoder_state.announced_model = nil
@@ -128,6 +139,7 @@ function M.process_line(record, line)
   if not rpc.active then
     return false
   end
+  local loop_reason = LoopGuard.observe(rpc.guard, msg)
   if msg.type == "message_end" and type(msg.message) == "table" and msg.message.role == "assistant" then
     local message = msg.message
     rpc.aborted = message.stopReason == "aborted"
@@ -142,7 +154,11 @@ function M.process_line(record, line)
     end
     return true
   end
-  return Processor.apply(msg, context(record))
+  local handled = Processor.apply(msg, context(record))
+  if loop_reason then
+    stop_looping(record, loop_reason)
+  end
+  return handled
 end
 
 function M.interrupt(record, _seq)
