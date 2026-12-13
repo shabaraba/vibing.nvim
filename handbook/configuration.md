@@ -454,6 +454,40 @@ an unmeasurable version is treated as current.
 Not measured: whether Pi hands a stdio MCP server the whole environment (the extension passes the
 `VIBING_*` binding variables explicitly), and whether `nvim_*` calls reach the editor end to end.
 
+### Pi: the gate's contract with other extensions
+
+The bridge is vibing.nvim's extension, but Pi loads the user's own extensions beside it and they
+share one `tool_call` pipeline. The contract has four parts:
+
+- **The tool names vibing.nvim's rules apply to are** `bash`, `powershell`, `read`, `edit`,
+  `write`, `grep`, `find`, `ls`, `web_fetch`, `web_search`, `todo_write` and `task`
+  (`pi_tool_vocabulary.lua`). `powershell` is judged as `Bash`; `find` and `ls` as `Glob`. A tool
+  registered under any other name matches no built-in rule and asks.
+- **An approved call's input is frozen.** CLI-provided extensions load before the user's
+  (`--extension` first, then the enabled set), so vibing.nvim's `tool_call` handler runs first and
+  deep-freezes `event.input` once it lets a call through. A later handler that mutates it throws,
+  and Pi blocks a call whose `tool_call` handler throws. Freezing breaks no ordinary call: Pi
+  validates tool arguments into a fresh clone before `tool_call`, and none of its built-in tools
+  write to that object afterwards.
+- **An input that does not name what it acts on is asked about, not allowed.** A user's extension
+  can replace a built-in tool by registering the same name, with any input shape. A
+  `bash`/`powershell` call with no string `command`, or a `read`/`edit`/`write` call with no path,
+  resolves to `ask` ahead of `permissions.allow`, an always-allowed `Read` and the `auto` /
+  `acceptEdits` modes. `permissions.deny` entries still refuse it, and a session grant releases it —
+  including the one the answer to this ask writes. `bypassPermissions` remains the deliberate
+  exception, as everywhere else.
+- **Environment published to extensions and to child processes.** `pi_command_builder.apply_env`
+  sets `VIBING_PI_HOOK_SCRIPT` and `VIBING_PI_HOOK_TIMEOUT_SEC` for the gate itself, and
+  `VIBING_PI_BRIDGE` (the absolute path of this extension's bundle, the same path passed to
+  `--extension`) plus `VIBING_PI_BIN` (the resolved `pi` executable) for anything that starts
+  another Pi. The `task` tool starts its subagent with `--extension "$VIBING_PI_BRIDGE"` for this
+  reason, and its child inherits both variables.
+
+**A child `pi` started without `--extension "$VIBING_PI_BRIDGE"` runs outside the gate.** Nothing
+then checks its tool calls, so its `bash` and writing tools run with `permissions.deny` and the
+bundled destructive-command rules inert. An extension that spawns Pi must pass the flag and the
+variable on.
+
 ### Grok's resident transport
 
 `ai.agents.grok.process = "duplex"` runs `grok agent stdio`, which speaks Agent Client Protocol

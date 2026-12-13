@@ -24,10 +24,12 @@ end
 
 describe("pi_command_builder", function()
   local original_exepath
+  local original_filereadable
   local warnings
 
   before_each(function()
     original_exepath = vim.fn.exepath
+    original_filereadable = vim.fn.filereadable
     vim.fn.exepath = function()
       return helper.fake_binary("pi")
     end
@@ -42,6 +44,7 @@ describe("pi_command_builder", function()
 
   after_each(function()
     vim.fn.exepath = original_exepath
+    vim.fn.filereadable = original_filereadable
     helper.reset_path_caches()
     package.loaded["vibing.core.utils.notify"] = nil
   end)
@@ -218,6 +221,27 @@ describe("pi_command_builder", function()
       Builder.apply_env(env, {})
       local WaitBudget = require("vibing.infrastructure.hooks.wait_budget")
       assert.is_true(tonumber(env.VIBING_PI_HOOK_TIMEOUT_SEC) > WaitBudget.script_wait_sec())
+    end)
+
+    it("publishes the bridge bundle path for child Pi processes", function()
+      local env = {}
+      Builder.apply_env(env, {})
+      local PiSettingsGenerator = require("vibing.infrastructure.hooks.pi_settings_generator")
+      assert.equals(PiSettingsGenerator.bundle_path(), env.VIBING_PI_BRIDGE)
+    end)
+
+    it("publishes no bridge path when the bundle is not built", function()
+      local PiSettingsGenerator = require("vibing.infrastructure.hooks.pi_settings_generator")
+      local bundle = PiSettingsGenerator.bundle_path()
+      vim.fn.filereadable = function(path)
+        if path == bundle then
+          return 0
+        end
+        return original_filereadable(path)
+      end
+      local env = {}
+      Builder.apply_env(env, {})
+      assert.is_nil(env.VIBING_PI_BRIDGE)
     end)
 
     it("leaves a lightweight call's environment alone, since it registers no bridge", function()

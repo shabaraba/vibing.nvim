@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 export const SUBAGENT_VAR = 'VIBING_PI_SUBAGENT';
 const BIN_VAR = 'VIBING_PI_BIN';
 const ENABLE_VAR = 'VIBING_PI_ENABLE_TOOLS';
-const BRIDGE_BUNDLE = fileURLToPath(new URL('./index.js', import.meta.url));
+const BRIDGE_VAR = 'VIBING_PI_BRIDGE';
+const SELF_BUNDLE = fileURLToPath(new URL('./index.js', import.meta.url));
+
+function bridgeBundlePath(): string {
+  return process.env[BRIDGE_VAR] || SELF_BUNDLE;
+}
 
 const EXPLORE_TOOLS = 'read,grep,find,ls,web_fetch,web_search';
 const SUBAGENT_TYPES = ['general', 'explore'] as const;
@@ -28,7 +33,7 @@ export function isSubagent(): boolean {
 }
 
 export function childArgs(params: TaskParams, model: ModelRef | undefined): string[] {
-  const args = ['--mode', 'json', '--no-session', '--extension', BRIDGE_BUNDLE];
+  const args = ['--mode', 'json', '--no-session', '--extension', bridgeBundlePath()];
   if (model?.provider && model.id) args.push('--provider', model.provider, '--model', model.id);
   if (params.subagent_type === 'explore') args.push('--tools', EXPLORE_TOOLS);
   args.push('--', params.prompt);
