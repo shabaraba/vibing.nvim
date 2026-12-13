@@ -224,10 +224,17 @@ describe("pi_command_builder", function()
     end)
 
     it("publishes the bridge bundle path for child Pi processes", function()
+      local PiSettingsGenerator = require("vibing.infrastructure.hooks.pi_settings_generator")
+      local bundle = PiSettingsGenerator.bundle_path()
+      vim.fn.filereadable = function(path)
+        if path == bundle then
+          return 1
+        end
+        return original_filereadable(path)
+      end
       local env = {}
       Builder.apply_env(env, {})
-      local PiSettingsGenerator = require("vibing.infrastructure.hooks.pi_settings_generator")
-      assert.equals(PiSettingsGenerator.bundle_path(), env.VIBING_PI_BRIDGE)
+      assert.equals(bundle, env.VIBING_PI_BRIDGE)
     end)
 
     it("publishes no bridge path when the bundle is not built", function()
