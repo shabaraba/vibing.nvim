@@ -51,6 +51,8 @@ local NATIVE_TO_CANONICAL = {
 --- @type string[]
 local PATH_KEYS = { "path" }
 
+local PATH_TOOLS = { Read = true, Edit = true, Write = true }
+
 --- @param native_tool_name string
 --- @return string|nil canonical name, or nil when there is no mapping
 function M.to_canonical(native_tool_name)
@@ -96,6 +98,25 @@ function M.normalize_input(tool_input)
   end
 
   return tool_input
+end
+
+--- @param tool_name string
+--- @param tool_input any
+--- @return boolean
+function M.is_incomplete_input(tool_name, tool_input)
+  if type(tool_input) ~= "table" then
+    return true
+  end
+
+  if tool_name == "Bash" then
+    return type(tool_input.command) ~= "string"
+  end
+
+  if PATH_TOOLS[tool_name] then
+    return type(tool_input.file_path) ~= "string" or tool_input.file_path == ""
+  end
+
+  return false
 end
 
 return M

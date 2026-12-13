@@ -15,6 +15,8 @@
 ---      judged as Bash: the Bash deny list, session deny, and deny rules. This is before a
 ---      session grant of the MCP tool name or `auto` mode can allow the call.
 --- 6. Session-level allow list (auto-approve)
+--- 6.5. Backend-declared uninterpretable input (no command for Bash, no path for a file tool)
+---      resolves to ask; a session grant above still releases it
 --- 7. Always-allowed tools (bypass allow list; deny/ask still respected)
 --- 8. Permission modes (auto, acceptEdits, default; dontAsk changes ask→deny below)
 --- 9. Allow list (with pattern matching support)
@@ -56,6 +58,9 @@ local JOB_DETACH_MESSAGE = "This nvim_job_start command detaches a child (a shel
 --- @field mcp_enabled boolean
 --- @field trust_background_jobs? boolean `nvim_job_start` skips the Bash allow/ask check; Bash deny rules still apply
 --- @field is_always_allowed? fun(tool_name: string): boolean Backend-specific always-allowed tools
+--- @field is_incomplete_input? fun(tool_name: string, input: table): boolean Backend-specific: the
+---   call's input does not name what the tool acts on, so an allow rule, an always-allowed read
+---   tool and a non-bypass mode cannot allow it
 --- @field exclusive_tools? string[] When set, the only tools the turn may use at all
 
 --- Check whether a tool name is a vibing-nvim MCP tool, regardless of how the MCP server was
@@ -410,6 +415,18 @@ function M.can_use_tool(tool_name, input, config)
     local session_allow_result = check_session_list(tool_name, input, config.session_allowed_tools, "allow")
     if session_allow_result then
       return session_allow_result
+    end
+
+    if config.is_incomplete_input and config.is_incomplete_input(tool_name, input) then
+      if mode == "dontAsk" then
+        return deny(
+          string.format(
+            "Tool %s sent input this backend cannot interpret (not available in dontAsk mode)",
+            tool_name
+          )
+        )
+      end
+      return ask()
     end
 
     -- 7. Always-allowed tools: bypass allow list, but respect deny (checked above) and ask
