@@ -58,7 +58,7 @@ describe("pi harness", function()
 
     it("is withheld from a lightweight call on a Pi that rejects it", function()
       old_pi()
-      assert.is_false(has(Builder.build("hi", { lightweight = true }, nil, {}, nil), "--no-mcp"))
+      assert.same({}, Builder.lightweight_mcp_args({ config = {} }))
     end)
 
     it("is sent on a lightweight call where Pi has an MCP client", function()

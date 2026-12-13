@@ -1149,6 +1149,9 @@ pi                                                              *vibing-pi*
     Set ai.chat.agent = "pi", ai.chat.model to the model id, and
     ai.agents.pi.extensions.provider to your models.json provider name.
     ai.agents.pi.path optionally selects the executable.
+    ai.agents.pi.extensions.agent_dir optionally sets Pi's config directory
+    (where auth.json, models.json and sessions live); when unset, Pi uses
+    PI_CODING_AGENT_DIR, then ~/.pi/agent.
     See handbook/pi-backend.md for local model setup and manual verification.
     Pi 1.2.0+ also gets vibing.nvim's MCP server (`nvim_*` tools),
     registered per session by the extension; Pi's own mcp.json still works.

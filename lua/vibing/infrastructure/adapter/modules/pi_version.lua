@@ -2,7 +2,7 @@
 
 local M = {}
 
-M.MCP_MINIMUM = { 1, 2, 0 }
+M.MINIMUM = { 1, 2, 0 }
 
 --- @type table<string, number[]|false>
 local cache = {}
@@ -15,6 +15,12 @@ function M.parse(text)
     return nil
   end
   return { tonumber(major), tonumber(minor), tonumber(patch) }
+end
+
+--- @param version number[]
+--- @return string
+function M.format(version)
+  return table.concat(version, ".")
 end
 
 --- @param version number[]
@@ -58,7 +64,7 @@ end
 --- @return boolean
 function M.supports_mcp(config)
   local version = M.get(config)
-  return version == nil or M.at_least(version, M.MCP_MINIMUM)
+  return version == nil or M.at_least(version, M.MINIMUM)
 end
 
 --- @param binary string
