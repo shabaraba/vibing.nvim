@@ -471,6 +471,40 @@ local function without_unknown_agents(opts)
   return copy
 end
 
+--- @param opts Vibing.Config
+--- @return Vibing.Config
+local function without_removed_extension_keys(opts)
+  local agents = vim.tbl_get(opts, "ai", "agents")
+  if type(agents) ~= "table" then
+    return opts
+  end
+
+  local copy
+  for id, options in pairs(agents) do
+    local def = Agents.AGENTS[id]
+    local removed_fields = def and def.removed_config_fields
+    local extensions = type(options) == "table" and options.extensions
+    if removed_fields and type(extensions) == "table" then
+      for key, destination in pairs(removed_fields) do
+        if extensions[key] ~= nil then
+          copy = copy or vim.deepcopy(opts)
+          copy.ai.agents[id].extensions[key] = nil
+          Notify.warn_once(
+            "config:removed-extension:" .. id .. ":" .. key,
+            string.format(
+              "ai.agents.%s.extensions.%s moved to %s; ignoring it.",
+              id,
+              key,
+              destination
+            )
+          )
+        end
+      end
+    end
+  end
+  return copy or opts
+end
+
 ---@param opts? Vibing.Config
 function M.setup(opts)
   if opts == nil then
@@ -478,6 +512,7 @@ function M.setup(opts)
   end
   local errors = {}
   opts = without_unknown_agents(opts)
+  opts = without_removed_extension_keys(opts)
   validate(opts, schema, "", errors)
   if #errors > 0 then
     error("Invalid vibing configuration:\n" .. table.concat(errors, "\n"), 2)

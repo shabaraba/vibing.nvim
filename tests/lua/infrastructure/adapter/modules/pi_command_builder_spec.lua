@@ -61,10 +61,10 @@ describe("pi_command_builder", function()
     end)
 
     it("still lets plan mode look things up on the web", function()
-      -- `--tools` is an allowlist over extension tools too, so omitting these takes away the two
-      -- tools `pi-extension` registers. Plan is "change nothing", not "read nothing"; a plan
-      -- written without being able to open the linked issue is the worse failure, and claude's own
-      -- plan mode allows WebFetch/WebSearch for the same reason.
+      -- `--tools` is an allowlist over extension tools too, so omitting these takes them away
+      -- when `pi-vibing-tools` is installed. Plan is "change nothing", not "read nothing"; a plan
+      -- written without being able to open the linked issue is the worse failure, and claude's
+      -- own plan mode allows WebFetch/WebSearch for the same reason.
       local args = Builder.permission_args({ opts = { permission_mode = "plan" }, hook_arg = "/x.js" })
       assert.is_truthy(args[3]:find("web_fetch", 1, true))
       assert.is_truthy(args[3]:find("web_search", 1, true))
@@ -257,59 +257,16 @@ describe("pi_command_builder", function()
       assert.same({}, env)
     end)
 
-    it("names the configured web_search backend", function()
-      local env = {}
-      Builder.apply_env(env, {}, { ai = { agents = { pi = { extensions = { web_search = "brave" } } } } })
-      assert.equals("brave", env.VIBING_PI_WEB_SEARCH)
-    end)
-
-    it("falls back to auto rather than leaving the extension to guess", function()
-      -- Unset reads as "auto" inside the extension too, but the two defaults would then be in two
-      -- files and could drift apart silently: `off` is a real value here, so an absent variable
-      -- must not be the way it is spelled.
-      local env = {}
-      Builder.apply_env(env, {}, {})
-      assert.equals("auto", env.VIBING_PI_WEB_SEARCH)
-    end)
-
-    it("hands the compaction threshold to the extension when compaction is enabled", function()
+    it("publishes nothing for the features the pi-vibing-tools package now owns", function()
       local env = {}
       Builder.apply_env(
         env,
         {},
         { chat = { context = { compaction = { enabled = true, threshold_tokens = 150000 } } } }
       )
-      assert.equals("150000", env.VIBING_PI_COMPACT_AT)
-    end)
-
-    it("falls back to the shared default threshold when none is set", function()
-      local env = {}
-      Builder.apply_env(env, {}, { chat = { context = { compaction = { enabled = true } } } })
-      assert.equals(
-        tostring(require("vibing.core.utils.token_usage").DEFAULT_AUTO_COMPACT_AT),
-        env.VIBING_PI_COMPACT_AT
-      )
-    end)
-
-    it("sets no threshold while compaction is disabled or switched off by a non-positive value", function()
-      local disabled = {}
-      Builder.apply_env(disabled, {}, { chat = { context = { compaction = { enabled = false, threshold_tokens = 1 } } } })
-      assert.is_nil(disabled.VIBING_PI_COMPACT_AT)
-
-      local off = {}
-      Builder.apply_env(off, {}, { chat = { context = { compaction = { enabled = true, threshold_tokens = 0 } } } })
-      assert.is_nil(off.VIBING_PI_COMPACT_AT)
-    end)
-
-    it("carries the provider name and never a credential", function()
-      -- The keys stay in the user's own environment. A search API key routed through setup() is a
-      -- key in a dotfiles repository, and this is the only place it could have been put.
-      local env = {}
-      Builder.apply_env(env, {}, { ai = { agents = { pi = { extensions = { web_search = "tavily" } } } } })
-      for name, value in pairs(env) do
-        assert.is_nil(name:upper():find("KEY"), name .. " looks like a credential")
-        assert.is_nil(tostring(value):find("sk-", 1, true))
-      end
+      assert.is_nil(env.VIBING_PI_WEB_SEARCH)
+      assert.is_nil(env.VIBING_PI_ENABLE_TOOLS)
+      assert.is_nil(env.VIBING_PI_COMPACT_AT)
     end)
   end)
 end)

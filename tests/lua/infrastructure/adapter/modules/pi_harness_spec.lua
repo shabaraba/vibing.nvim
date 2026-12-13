@@ -88,23 +88,7 @@ describe("pi harness", function()
       return env
     end
 
-    it("turns on grep, find, ls and the two tools this backend adds", function()
-      local enabled = vim.split(env_for().VIBING_PI_ENABLE_TOOLS, ",")
-      for _, name in ipairs({ "grep", "find", "ls", "todo_write", "task" }) do
-        assert.is_true(vim.tbl_contains(enabled, name), name)
-      end
-    end)
-
-    it("turns nothing on in plan mode, which carries its own --tools allowlist", function()
-      assert.is_nil(env_for({ permission_mode = "plan" }).VIBING_PI_ENABLE_TOOLS)
-    end)
-
-    it("drops the task tool when subagents are off", function()
-      local config = { ai = { agents = { pi = { extensions = { subagents = false } } } } }
-      assert.is_nil(env_for({}, config).VIBING_PI_ENABLE_TOOLS:find("task", 1, true))
-    end)
-
-    it("hands the extension the binary it must start subagents with", function()
+    it("publishes the resolved binary for a child pi", function()
       assert.equals(binary, env_for().VIBING_PI_BIN)
     end)
 
@@ -211,7 +195,9 @@ describe("pi harness", function()
   end)
 
   describe("tool vocabulary", function()
-    it("maps the two tools this backend adds onto claude's names", function()
+    it("still maps the four tools the pi-vibing-tools package registers", function()
+      assert.equals("WebFetch", Vocabulary.to_canonical("web_fetch"))
+      assert.equals("WebSearch", Vocabulary.to_canonical("web_search"))
       assert.equals("TodoWrite", Vocabulary.to_canonical("todo_write"))
       assert.equals("Task", Vocabulary.to_canonical("task"))
     end)
