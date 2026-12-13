@@ -56,6 +56,14 @@ export interface Verdict {
 /** Returning nothing from a `tool_call` handler is how Pi is told to proceed. */
 const ALLOW = undefined;
 
+function deepFreeze(value: unknown): void {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) {
+    deepFreeze(child);
+  }
+}
+
 function blocked(reason: string): Verdict {
   return { block: true, reason };
 }
@@ -169,5 +177,8 @@ export async function decide(event: any, ctx: any): Promise<Verdict | undefined>
     ctx?.signal
   );
 
-  return verdict?.block ? verdict : ALLOW;
+  if (verdict?.block) return verdict;
+
+  deepFreeze(event.input);
+  return ALLOW;
 }
