@@ -81,6 +81,7 @@ end
 function M.version_args(ctx)
   local version = PiVersion.get(ctx.config)
   if version and not PiVersion.at_least(version, PiVersion.MINIMUM) then
+    PiVersion.invalidate(ctx.config)
     error(
       string.format(
         "Pi %s is too old. vibing.nvim requires Pi %s or newer; upgrade from https://pi.dev",
@@ -90,12 +91,6 @@ function M.version_args(ctx)
     )
   end
   return {}
-end
-
---- @param ctx Vibing.RequestContext
---- @return string[]
-function M.agent_dir_args(ctx)
-  return PiAgentDir.args(ctx)
 end
 
 --- @param config Vibing.Config
@@ -225,6 +220,7 @@ end
 --- @param opts Vibing.AdapterOpts
 --- @param config Vibing.Config
 function M.apply_env(env, opts, config)
+  PiAgentDir.apply_env(env, config)
   if (opts or {}).lightweight then
     return
   end

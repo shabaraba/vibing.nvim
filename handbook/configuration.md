@@ -355,18 +355,23 @@ A typo is therefore visible in two places: the warning Pi prints, and the model 
 footer, which the decoder emits from the stream for exactly that reason.
 
 **The config directory is `ai.agents.pi.extensions.agent_dir`, and the minimum Pi is 1.2.0.** Pi
-resolves its directory in this order: `--agent-dir <dir>`, else the `PI_CODING_AGENT_DIR`
-environment variable, else `~/.pi/agent`. vibing.nvim passes `--agent-dir` only when the setting is
-non-empty — and then on every request, including lightweight/helper calls, so that `auth.json` and
-`models.json` are the same files for the chat and for title generation. The directory holds
-`settings.json`, `models.json`, `auth.json` and sessions, so pointing vibing.nvim at a different
-directory separates its login and session history from the terminal `pi` you run yourself; Pi also
-passes `--agent-dir` on to processes it starts. A non-empty setting whose directory does not exist
-warns once and still starts Pi. The `/skill:` menu reads `<resolved directory>/skills`.
+resolves its directory from `--agent-dir <dir>`, else the `PI_CODING_AGENT_DIR` environment
+variable, else `~/.pi/agent`. vibing.nvim never passes the flag — the minimum version does not
+implement it — and instead delivers a non-empty setting as `PI_CODING_AGENT_DIR` to the child, on
+every request, including lightweight/helper calls, so that `auth.json` and `models.json` are the
+same files for the chat and for title generation. The value is absolute: `~` is expanded and a
+relative setting is resolved against Neovim's current directory, because Pi would resolve its own
+relative value against the chat's cwd. The directory holds `settings.json`, `models.json`,
+`auth.json` and sessions, so pointing vibing.nvim at a different directory separates its login and
+session history from the terminal `pi` you run yourself; child processes inherit the variable. A
+non-empty setting whose directory does not exist warns once and still starts Pi. The `/skill:` menu
+reads `<resolved directory>/skills`.
 
 The RPC protocol vibing.nvim speaks needs **Pi 1.2.0 or newer**. A measured older version fails the
 request with the found version, the minimum and the upgrade address (`https://pi.dev`); a version
-that cannot be measured is allowed. The same 1.2.0 gate decides whether `--no-mcp` is available.
+that cannot be measured is allowed. A rejected version is dropped from the per-binary cache, so the
+next request measures again and an in-place upgrade takes effect without restarting Neovim. The same
+1.2.0 gate decides whether `--no-mcp` is available.
 
 **Resident RPC by default.** Pi chats run `pi --mode rpc` and reuse one process for
 successive prompts. `get_state` supplies the session id; `prompt` responses acknowledge a run,

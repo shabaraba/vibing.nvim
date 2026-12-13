@@ -1150,8 +1150,10 @@ pi                                                              *vibing-pi*
     ai.agents.pi.extensions.provider to your models.json provider name.
     ai.agents.pi.path optionally selects the executable.
     ai.agents.pi.extensions.agent_dir optionally sets Pi's config directory
-    (where auth.json, models.json and sessions live); when unset, Pi uses
-    PI_CODING_AGENT_DIR, then ~/.pi/agent.
+    (where auth.json, models.json and sessions live) by exporting
+    PI_CODING_AGENT_DIR to Pi; ~ is expanded and a relative path is
+    resolved against Neovim's current directory. When unset, Pi uses its
+    own PI_CODING_AGENT_DIR, then ~/.pi/agent.
     See handbook/pi-backend.md for local model setup and manual verification.
     Pi 1.2.0+ also gets vibing.nvim's MCP server (`nvim_*` tools),
     registered per session by the extension; Pi's own mcp.json still works.

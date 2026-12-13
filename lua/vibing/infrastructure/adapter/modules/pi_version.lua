@@ -46,18 +46,36 @@ local function measure(binary)
 end
 
 --- @param config Vibing.Config
---- @return number[]|nil version, nil when the binary cannot be found or run
-function M.get(config)
+--- @return string|nil
+local function binary_path(config)
   local Descriptor = require("vibing.infrastructure.adapter.backends.pi")
   local RequestBuilder = require("vibing.infrastructure.adapter.modules.request_builder")
   local ok, binary = pcall(RequestBuilder.binary_path, Descriptor.request, "pi", config)
-  if not ok or type(binary) ~= "string" then
+  if ok and type(binary) == "string" then
+    return binary
+  end
+  return nil
+end
+
+--- @param config Vibing.Config
+--- @return number[]|nil version, nil when the binary cannot be found or run
+function M.get(config)
+  local binary = binary_path(config)
+  if not binary then
     return nil
   end
   if cache[binary] == nil then
     cache[binary] = measure(binary) or false
   end
   return cache[binary] or nil
+end
+
+--- @param config Vibing.Config
+function M.invalidate(config)
+  local binary = binary_path(config)
+  if binary then
+    cache[binary] = nil
+  end
 end
 
 --- @param config Vibing.Config

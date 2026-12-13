@@ -16,6 +16,13 @@ local function nonempty(value)
   return nil
 end
 
+--- @param path string
+--- @return string
+local function absolute(path)
+  local resolved = vim.fn.fnamemodify(vim.fn.expand(path), ":p")
+  return (resolved:gsub("/$", ""))
+end
+
 --- @class Vibing.PiAgentDir
 --- @field dir string
 --- @field from_setting boolean
@@ -25,22 +32,23 @@ end
 function M.resolve(config)
   local configured = nonempty(vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "agent_dir"))
   if configured then
-    return { dir = vim.fn.expand(configured), from_setting = true }
+    return { dir = absolute(configured), from_setting = true }
   end
   local from_env = nonempty(vim.env[ENV_VAR])
   if from_env then
-    return { dir = from_env, from_setting = false }
+    return { dir = absolute(from_env), from_setting = false }
   end
-  return { dir = vim.fn.expand(DEFAULT_DIR), from_setting = false }
+  return { dir = absolute(DEFAULT_DIR), from_setting = false }
 end
 
---- @param ctx Vibing.RequestContext
---- @return string[]
-function M.args(ctx)
-  local resolved = M.resolve(ctx.config)
+--- @param env table<string, string>
+--- @param config Vibing.Config|nil
+function M.apply_env(env, config)
+  local resolved = M.resolve(config)
   if not resolved.from_setting then
-    return {}
+    return
   end
+  env[ENV_VAR] = resolved.dir
   if vim.fn.isdirectory(resolved.dir) == 0 then
     Notify.warn_once(
       "pi_agent_dir_missing:" .. resolved.dir,
@@ -50,7 +58,6 @@ function M.args(ctx)
       )
     )
   end
-  return { "--agent-dir", resolved.dir }
 end
 
 return M
