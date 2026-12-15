@@ -241,4 +241,29 @@ describe("configuration redesign", function()
     local _, err = pcall(Config.setup, { chat = { window = { position = "left" } } })
     assert.matches("chat.window: moved to ui.window", err, 1, true)
   end)
+
+  it("accepts retired pi extension keys, ignores them, and says where they moved", function()
+    local Notify = require("vibing.core.utils.notify")
+    local original = Notify.warn_once
+    local warnings = {}
+    Notify.warn_once = function(_, message)
+      table.insert(warnings, message)
+    end
+    local opts = { ai = { agents = { pi = { extensions = { web_search = "brave", subagents = false } } } } }
+    local ok, err = pcall(Config.setup, opts)
+    Notify.warn_once = original
+
+    assert.is_true(ok, err)
+    assert.equals("brave", opts.ai.agents.pi.extensions.web_search)
+    assert.is_false(opts.ai.agents.pi.extensions.subagents)
+    assert.is_nil(Config.get().ai.agents.pi.extensions.web_search)
+    assert.is_nil(Config.get().ai.agents.pi.extensions.subagents)
+    assert.is_nil(Config.defaults.ai.agents.pi.extensions.web_search)
+    assert.is_nil(Config.defaults.ai.agents.pi.extensions.subagents)
+    assert.equals(2, #warnings)
+    local text = table.concat(warnings, "\n")
+    assert.truthy(text:find("PI_VIBING_WEB_SEARCH", 1, true))
+    assert.truthy(text:find("pi-vibing-tools", 1, true))
+    assert.truthy(text:find("ai.agents.pi.extensions.subagents", 1, true))
+  end)
 end)

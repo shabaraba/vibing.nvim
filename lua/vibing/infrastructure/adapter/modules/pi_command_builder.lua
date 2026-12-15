@@ -16,13 +16,15 @@ local M = {}
 --- @type string
 local READ_ONLY_TOOLS = "read,grep,find,ls"
 
---- The same, plus the two web tools `pi-extension/src/index.ts` registers.
+--- The same, plus the web tools the optional `pi-vibing-tools` package registers.
 ---
 --- `plan` is "do not change anything", not "do not look anything up" — claude's plan mode allows
 --- `WebFetch` and `WebSearch` for the same reason, and a plan written without being able to read
---- the linked issue is the worse failure. The list above deliberately does **not** grow to match:
---- that one is for a turn whose permission gate failed to load, where `read` plus an outbound URL
---- is an exfiltration channel with nothing looking at it, and `read` alone is not.
+--- the linked issue is the worse failure. Naming them is harmless when the package is not
+--- installed; an absent tool is simply not available. The list above deliberately does **not**
+--- grow to match: that one is for a turn whose permission gate failed to load, where `read` plus
+--- an outbound URL is an exfiltration channel with nothing looking at it, and `read` alone is
+--- not.
 --- @type string
 local PLAN_TOOLS = READ_ONLY_TOOLS .. ",web_fetch,web_search"
 
@@ -112,9 +114,6 @@ end
 function M.lightweight_mcp_args(ctx)
   return no_mcp(ctx.config)
 end
-
---- @type string
-M.EXTRA_TOOLS = "grep,find,ls,todo_write,task"
 
 --- Which session this run continues, and whether it forks.
 ---
@@ -211,9 +210,9 @@ end
 --- and how long it may wait before failing closed. Both travel in the environment rather than in a
 --- generated file, which is what lets `pi_settings_generator` write nothing per instance.
 ---
---- `VIBING_PI_WEB_SEARCH` chooses the `web_search` backend. Only the provider *name* travels: the
---- API keys stay in the user's own environment (`BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`,
---- `SEARXNG_URL`), because a credential in `setup()` is a credential in a dotfiles repository.
+--- `VIBING_PI_BRIDGE` and `VIBING_PI_BIN` are also read by the optional `pi-vibing-tools`
+--- package: its `task` tool starts a child `pi` with the same bridge and the same binary, rather
+--- than guessing either.
 ---
 --- Nothing is set on the lightweight path, which passes `--no-extensions` and so loads none of it.
 --- @param env table<string, string>
@@ -234,18 +233,6 @@ function M.apply_env(env, opts, config)
     env.VIBING_PI_BRIDGE = bridge
   end
 
-  local web_search = vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "web_search")
-  env.VIBING_PI_WEB_SEARCH = type(web_search) == "string" and web_search ~= "" and web_search or "auto"
-
-  if (opts or {}).permission_mode ~= "plan" then
-    env.VIBING_PI_ENABLE_TOOLS = M.enabled_tools(config)
-  end
-
-  local compact_at = M.compact_threshold(config)
-  if compact_at then
-    env.VIBING_PI_COMPACT_AT = tostring(compact_at)
-  end
-
   local ok, binary = pcall(RequestBuilder.binary_path, require("vibing.infrastructure.adapter.backends.pi").request, "pi", config)
   if ok then
     env.VIBING_PI_BIN = binary
@@ -255,29 +242,6 @@ function M.apply_env(env, opts, config)
   if next(mcp.servers) then
     env.VIBING_PI_MCP_SERVERS = vim.json.encode(mcp.servers)
   end
-end
-
---- @param config Vibing.Config|nil
---- @return integer|nil
-function M.compact_threshold(config)
-  local compaction = vim.tbl_get(config or {}, "chat", "context", "compaction")
-  if type(compaction) ~= "table" or not compaction.enabled then
-    return nil
-  end
-  local at = tonumber(compaction.threshold_tokens) or require("vibing.core.utils.token_usage").DEFAULT_AUTO_COMPACT_AT
-  if at <= 0 then
-    return nil
-  end
-  return math.floor(at)
-end
-
---- @param config Vibing.Config
---- @return string
-function M.enabled_tools(config)
-  if vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "subagents") == false then
-    return (M.EXTRA_TOOLS:gsub(",task", ""))
-  end
-  return M.EXTRA_TOOLS
 end
 
 return M

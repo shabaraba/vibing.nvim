@@ -474,8 +474,9 @@ The chat frontmatter permissions remain tool-based and unchanged.
     Claude backend only — `/compact` is the CLI's own command. Refuses
     while an unsent message is waiting, since this command means exactly
     one turn. `chat.context.compaction` in |vibing-configuration|
-    also supports Codex and Pi by configuring their native automatic
-    compaction; that does not make this manual command available there.
+    also configures Codex's native automatic compaction; that does not
+    make this manual command available there. Pi uses Pi's own
+    `compaction` setting instead.
 
                                                        *:VibingPendingResumes*
 :VibingPendingResumes
@@ -1144,8 +1145,9 @@ commandcode                                               *vibing-commandcode*
 
 pi                                                              *vibing-pi*
     Runs Pi in resident RPC mode (`pi --mode rpc`) by default. Multiple
-    turns reuse a process; cancellation aborts the turn and keeps the session.
-    Requires: Pi 1.2.0 and a configured provider/model (including local MLX).
+    turns reuse a process; cancellation aborts the turn and keeps the
+    session. Experimental; checked against Pi 1.2.0 through 1.9.x.
+    Requires: a configured provider/model (including local MLX).
     Set ai.chat.agent = "pi", ai.chat.model to the model id, and
     ai.agents.pi.extensions.provider to your models.json provider name.
     ai.agents.pi.path optionally selects the executable.
@@ -1155,10 +1157,15 @@ pi                                                              *vibing-pi*
     resolved against Neovim's current directory. When unset, Pi uses its
     own PI_CODING_AGENT_DIR, then ~/.pi/agent.
     See handbook/pi-backend.md for local model setup and manual verification.
-    Pi 1.2.0+ also gets vibing.nvim's MCP server (`nvim_*` tools),
-    registered per session by the extension; Pi's own mcp.json still works.
-    The extension adds grep/find/ls, `todo_write` and `task` (a subagent in
-    a separate pi process); see handbook/configuration.md.
+    vibing.nvim provides the permission gate and registers its MCP server
+    (`nvim_*` tools) per session; Pi's own mcp.json still works.
+    Provider, model, compaction, defaultTools and skills come from Pi's
+    own settings.json/models.json.
+    The web tools, todo list and subagent moved to the separate
+    `pi-vibing-tools` package; without it they are absent. Breaking
+    change: `ai.agents.pi.extensions.web_search` and `.subagents` are
+    accepted but ignored, with a one-time warning.
+    See handbook/configuration.md.
 
 All implement the same adapter interface (`execute`, `stream`, `cancel`,
 `supports`); flags and stream formats differ.

@@ -1,7 +1,8 @@
 # Pi backend
 
-Pi 1.2.0 is the upstream interface this implementation targets. Tool activation, MCP registration and
-extension loading were measured against Pi 1.9.0 and 0.87.1; a full turn through the chat is not yet.
+Pi 1.2.0 is the upstream interface this implementation targets; it has been checked through 1.9.x.
+MCP registration and extension loading were measured against Pi 1.9.0 and 0.87.1; a full turn
+through the chat is not yet.
 Install Pi from <https://pi.dev>, run `./build.sh`,
 and choose the backend through `ai.chat.agent` or chat frontmatter `agent: pi`.
 Chats default to resident RPC; helpers and subagent chats use oneshot JSON.
@@ -14,7 +15,7 @@ require("vibing").setup({
     agents = {
       pi = {
         -- path = "/absolute/path/to/pi", -- omit to discover it on PATH
-        extensions = { provider = "mlx-local", web_search = "off" },
+        extensions = { provider = "mlx-local" },
       },
     },
   },
@@ -84,9 +85,15 @@ the flag is not sent.
 
 ## Tool surface
 
-`handbook/configuration.md` → "Pi: the rest of the tool surface". Measured, not documented:
-`grep`/`find`/`ls` are inactive by default on 0.87.1 and 1.9.0; 0.87.1 rejects `--no-mcp`;
-1.9.0 loads the extension, activates the tools and registers the bundled server (`getMcpServers`).
+`handbook/configuration.md` → "Pi: the rest of the tool surface". vibing.nvim supplies the
+permission gate and the bundled MCP registration. `grep`/`find`/`ls` are enabled through Pi's own
+`defaultTools` (they are inactive by default on 0.87.1 and 1.9.0), and compaction uses Pi's
+`compaction` setting. The web tools, `todo_write` and `task` live in
+[`pi-vibing-tools`](https://github.com/shabaraba/pi-vibing-tools); install it to get them.
+This is a breaking change: without the package those four are absent, and the retired
+`ai.agents.pi.extensions.web_search` / `.subagents` keys are accepted but ignored for one release.
+Measured, not documented: 0.87.1 rejects `--no-mcp`; 1.9.0 loads the extension and registers the
+bundled server (`getMcpServers`).
 
 ## Loop guard
 

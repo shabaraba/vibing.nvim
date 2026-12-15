@@ -540,13 +540,55 @@ the field has the same runtime behaviour for existing chats.
 > they cover `Bash` (including `Bash(cmd:*)` patterns), `Write`, `Edit`, `WebFetch` and
 > `WebSearch`, and vibing.nvim warns once when it drops a tool name Copilot cannot express.
 >
-> **Note:** the Pi backend is the one backend with **no tool approval of its own** — Pi does not ask
-> before running `bash`, and its JSON/RPC modes cannot prompt at all. vibing.nvim's permission
-> layer is therefore the only one, and it is delivered as a Pi extension (`pi-extension/`) that
-> `./build.sh` compiles and `pi --extension` loads. If that bundle is missing, a Pi turn is
-> restricted to read-only tools and says so once. Pi 1.2.0 includes an MCP client; configure
-> servers in Pi's own `mcp.json`. Claude plugin servers are not injected by this backend.
-> Real Pi/local-model verification is pending; see [the manual procedure](handbook/pi-backend.md).
+> **Note:** the Pi backend is experimental. It has been checked against Pi **1.2.0–1.9.x**. Pi is
+> the one backend with **no tool approval of its own** — it does not ask before running `bash`, and
+> its JSON/RPC modes cannot prompt at all. vibing.nvim therefore guarantees three things for the
+> `pi` process it starts: every tool call goes through its permission gate; if the gate bundle
+> (`pi-extension/`, built by `./build.sh`) cannot load, the turn is restricted to read-only tools
+> and says so once; and `permissions.mode = "plan"` is enforced by removing the writing tools from
+> `--tools` (it may still name `web_fetch` / `web_search`, which is harmless when absent).
+>
+> **Everything else is Pi's own configuration:** provider and model, compaction, `defaultTools`,
+> and skills. A minimal `~/.pi/agent/settings.json`:
+>
+> ```json
+> {
+>   "defaultTools": ["read", "bash", "edit", "write", "grep", "find", "ls"],
+>   "compaction": { "enabled": true }
+> }
+> ```
+>
+> vibing.nvim no longer activates `grep` / `find` / `ls` or triggers compaction for Pi; Pi's
+> `defaultTools` and `compaction` settings are how those work now. Compaction triggers on each
+> model's declared `contextWindow` in `models.json`.
+>
+> **Recommended: install [`pi-vibing-tools`](https://github.com/shabaraba/pi-vibing-tools).** Pi
+> ships no web tool, no todo list and no subagent. vibing.nvim used to bundle those; they now live
+> in that package:
+>
+> ```sh
+> pi install git:github.com/shabaraba/pi-vibing-tools@v0.1.0
+> ```
+>
+> It registers `web_fetch`, `web_search`, `todo_write` and `task`, shaped like claude's, so your
+> existing `WebFetch` / `WebSearch` / `TodoWrite` / `Task` rules apply unchanged. Without it a Pi
+> chat has none of those four. `web_search` needs a credential in your environment
+> (`BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY` or `SEARXNG_URL`); `PI_VIBING_WEB_SEARCH` (`brave`,
+> `tavily` or `searxng`) only chooses the provider or turns the tool off. It defaults to `auto`,
+> which uses whichever credential is present.
+>
+> **This is a breaking change.** Two config keys are retired:
+> `ai.agents.pi.extensions.web_search` (use `PI_VIBING_WEB_SEARCH` in `ai.agents.pi.env` or Pi's
+> environment) and `ai.agents.pi.extensions.subagents` (install or omit `pi-vibing-tools`). Both
+> are accepted, ignored, and warned about once for one release.
+>
+> **For extension authors:** the tool names vibing.nvim's rules judge are `bash`, `powershell`,
+> `read`, `edit`, `write`, `grep`, `find`, `ls`, `web_fetch`, `web_search`, `todo_write` and
+> `task`. `VIBING_PI_BRIDGE` is the absolute path of the gate extension and `VIBING_PI_BIN` the
+> resolved `pi`. A child `pi` **started without `--extension "$VIBING_PI_BRIDGE"` runs outside the
+> gate**, so an extension that spawns Pi must pass that flag and set `VIBING_PI_SUBAGENT=1` for a
+> subagent. See [handbook/configuration.md](handbook/configuration.md) → "Pi: web tools, todo and
+> subagents come from pi-vibing-tools".
 >
 > Model selection is Pi's, not vibing.nvim's: `model:` has to name something Pi can resolve through
 > its own `~/.pi/agent/models.json` or a provider you are logged into. For a local endpoint:
@@ -569,15 +611,8 @@ the field has the same runtime behaviour for existing chats.
 > its built-in cloud catalogue as well, so an unqualified `model: qwen` picks a cloud model and the
 > turn fails on a missing API key. With it named, any id your endpoint can serve works from
 > `model:` alone — no models.json edit — which is what lets one `mlx_lm.server` serve every model.
->
-> The same extension also adds the two tools Pi does not have. Pi's built-in set is `bash`, `read`,
-> `write`, `edit`, `ls`, `grep`, `find` and nothing else, so `web_fetch` and `web_search` are
-> registered beside the gate — shaped like claude's `WebFetch` / `WebSearch`, so your existing rules
-> for those apply unchanged. `web_fetch` works with no configuration; `web_search` has to call a
-> real search API (claude's and codex's happen server-side inside the inference API, which a local
-> endpoint has no equivalent of), so set `BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY` or `SEARXNG_URL`.
-> With none of them set the tool is simply not offered. See
-> [handbook/configuration.md](handbook/configuration.md) → "Pi: web tools".
+> Real Pi/local-model verification is still pending; see
+> [the manual procedure](handbook/pi-backend.md).
 
 </details>
 

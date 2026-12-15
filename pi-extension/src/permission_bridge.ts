@@ -17,9 +17,8 @@
  * the shared script exists to prevent.
  *
  * The hook is installed on `agent.beforeToolCall`, which is per **Agent** and not per tool, so
- * `web_fetch` and `web_search` — registered by this same extension — are gated by it exactly as
- * Pi's own `bash` is. There is no path by which a tool this extension adds escapes the gate the
- * same extension installs.
+ * every tool in the process is gated by it: Pi's own `bash`, the MCP servers this extension
+ * registers, and any tool another extension such as `pi-vibing-tools` adds.
  *
  * @see lua/vibing/infrastructure/hooks/pi_settings_generator.lua — how this file is located
  * @see lua/vibing/infrastructure/adapter/modules/pi_tool_vocabulary.lua — reads the payload below

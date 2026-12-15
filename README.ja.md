@@ -516,14 +516,55 @@ frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: gr
 > `Write`・`Edit`・`WebFetch`・`WebSearch` で、Copilot 側に権限パターンが無いツール名を落とす
 > 際は一度だけ警告を出します。
 >
-> **注意:** Pi バックエンドは**ツール承認機構を自前で持たない**唯一のバックエンドです。Pi は
-> `bash` の実行前に確認せず、JSON/RPC モードではプロンプト自体を出せません。したがって
-> vibing.nvim の権限レイヤーが唯一の関門であり、それは Pi 拡張(`pi-extension/`)として提供され、
-> `./build.sh` がビルドし `pi --extension` が読み込みます。このバンドルが無い場合、Pi のターンは
-> 読み取り専用ツールへ制限し、その旨を一度警告します。Pi 1.2.0はMCPクライアントを内蔵し、
-> Pi自身の`mcp.json`でサーバーを設定できます。このバックエンドはClaudeプラグインのMCP設定を
-> 注入しません。実Pi・ローカルモデルでの検証は未実施です。
-> [手動確認手順](handbook/pi-backend.md)を参照してください。
+> **注意:** Pi バックエンドは実験的です。Pi **1.2.0–1.9.x** で確認しています。Pi は
+> **ツール承認機構を自前で持たない**唯一のバックエンドです。`bash` の実行前に確認せず、JSON/RPC
+> モードではプロンプト自体を出せません。そのため vibing.nvim は、起動する `pi` プロセスについて
+> 次の3点を保証します。すべてのツール呼び出しが権限ゲートを通ること。ゲートのバンドル
+> (`pi-extension/`、`./build.sh` がビルド) を読み込めない場合は読み取り専用ツールに制限し、その旨を
+> 一度警告すること。`permissions.mode = "plan"` は `--tools` から書き込み系ツールを外すことで
+> 実現すること (`web_fetch` / `web_search` を名指ししたままでも、無ければ無害です)。
+>
+> **それ以外は Pi 自身の設定です:** プロバイダとモデル、compaction、`defaultTools`、skills。
+> 最小の `~/.pi/agent/settings.json`:
+>
+> ```json
+> {
+>   "defaultTools": ["read", "bash", "edit", "write", "grep", "find", "ls"],
+>   "compaction": { "enabled": true }
+> }
+> ```
+>
+> vibing.nvim は Pi のために `grep` / `find` / `ls` を有効化したり、compaction を起動したり
+> しなくなりました。Pi の `defaultTools` と `compaction` がその役割を担います。compaction は
+> `models.json` の各モデルの `contextWindow` を基準に発火します。
+>
+> **推奨: [`pi-vibing-tools`](https://github.com/shabaraba/pi-vibing-tools) をインストールしてください。**
+> Pi には web ツール、todo リスト、サブエージェントがありません。以前は vibing.nvim が同梱して
+> いましたが、現在はこのパッケージにあります:
+>
+> ```sh
+> pi install git:github.com/shabaraba/pi-vibing-tools@v0.1.0
+> ```
+>
+> `web_fetch`、`web_search`、`todo_write`、`task` を claude と同じ形で登録するため、既存の
+> `WebFetch` / `WebSearch` / `TodoWrite` / `Task` ルールがそのまま効きます。無い場合、Pi チャット
+> ではこの4つが使えません。`web_search` には環境変数の認証情報
+> (`BRAVE_SEARCH_API_KEY` / `TAVILY_API_KEY` / `SEARXNG_URL`) が必要です。
+> `PI_VIBING_WEB_SEARCH` (`brave` / `tavily` / `searxng`) はプロバイダを選ぶかツールを無効にする
+> だけで、既定の `auto` は存在する認証情報を使います。
+>
+> **これは破壊的変更です。** 2つの設定キーが廃止されます:
+> `ai.agents.pi.extensions.web_search` (`ai.agents.pi.env` か Pi の環境で
+> `PI_VIBING_WEB_SEARCH` を使用) と `ai.agents.pi.extensions.subagents` (`pi-vibing-tools` を
+> インストールするか省略)。どちらも1リリースの間は受け付けて無視し、一度だけ警告します。
+>
+> **拡張機能の作者向け:** vibing.nvim のルールが判定するツール名は `bash`、`powershell`、
+> `read`、`edit`、`write`、`grep`、`find`、`ls`、`web_fetch`、`web_search`、`todo_write`、
+> `task` です。`VIBING_PI_BRIDGE` はゲート拡張の絶対パス、`VIBING_PI_BIN` は解決済みの `pi`
+> です。**`--extension "$VIBING_PI_BRIDGE"` なしで起動した子 `pi` はゲートの外で動きます。**
+> Pi を起動する拡張はこのフラグを渡し、サブエージェントには `VIBING_PI_SUBAGENT=1` を設定して
+> ください。詳細は [handbook/configuration.md](handbook/configuration.md) の
+> "Pi: web tools, todo and subagents come from pi-vibing-tools" を参照してください。
 >
 > モデル選択は vibing.nvim ではなく Pi の担当です。`model:` には Pi が自身の
 > `~/.pi/agent/models.json` かログイン済みプロバイダで解決できる id を書きます。ローカル
@@ -547,15 +588,8 @@ frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: gr
 > カタログも含めたあいまい一致なので、provider 無しの `model: qwen` はクラウドのモデルに解決され、
 > API キーが無いとしてターンが失敗します。指定しておけば、エンドポイントが扱える ID なら models.json
 > を編集せず `model:` だけで選べます。1 つの `mlx_lm.server` で全モデルを賄えるのはこのためです。
->
-> 同じ拡張が、Pi に無い 2 つのツールも追加します。Pi の組み込みツールは `bash` / `read` / `write` /
-> `edit` / `ls` / `grep` / `find` だけなので、`web_fetch` と `web_search` をゲートと同じ拡張に同梱して
-> います。claude の `WebFetch` / `WebSearch` と同じ形にしてあるため、既存の権限ルールがそのまま効きます。
-> `web_fetch` は設定不要です。`web_search` は実際の検索 API を呼ぶ必要があり（claude と codex のそれは
-> 推論 API の内部で実行されるサーバーサイド機能で、ローカルエンドポイントには相当物がありません）、
-> `BRAVE_SEARCH_API_KEY` / `TAVILY_API_KEY` / `SEARXNG_URL` のいずれかを設定します。どれも無い場合、
-> このツールは登録されません。詳細は
-> [handbook/configuration.md](handbook/configuration.md) の "Pi: web tools" を参照してください。
+> 実 Pi・ローカルモデルでの検証は未実施です。
+> [手動確認手順](handbook/pi-backend.md)を参照してください。
 
 </details>
 

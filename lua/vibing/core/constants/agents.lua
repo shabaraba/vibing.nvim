@@ -42,6 +42,8 @@ local M = {}
 ---@field helper_model string? Default model for helpers
 ---@field config_support table? Supported common configuration controls
 ---@field config_fields table<string, Vibing.AgentConfigField>? `setup().ai.agents.<id>.extensions` の項目
+---@field removed_config_fields table<string, string>? 退役した `extensions` キーと移行先。`config.lua` は
+---  設定からそのキーを取り除き、一度だけ警告する
 
 ---@type table<string, Vibing.AgentDefinition>
 M.AGENTS = {
@@ -262,16 +264,6 @@ M.AGENTS = {
         kind = "string",
         default = "",
       },
-      -- Which backend `web_search` uses. Pi has no web tool at all, so vibing.nvim registers one
-      -- through `pi-extension/`, and unlike claude and codex — whose search happens server-side
-      -- inside the inference API — it has to call a real search API itself. `auto` takes whichever
-      -- credential is present (BRAVE_SEARCH_API_KEY, TAVILY_API_KEY, SEARXNG_URL, in that order)
-      -- and leaves the tool unregistered when there is none. The key never passes through here.
-      web_search = {
-        kind = "string",
-        default = "auto",
-        values = { "auto", "off", "brave", "tavily", "searxng" },
-      },
       skills = {
         kind = "string_list",
         default = {},
@@ -281,10 +273,10 @@ M.AGENTS = {
         default = "direct",
         values = { "direct", "deferred", "codemode" },
       },
-      subagents = {
-        kind = "boolean",
-        default = true,
-      },
+    },
+    removed_config_fields = {
+      web_search = "the pi-vibing-tools package and its PI_VIBING_WEB_SEARCH environment variable",
+      subagents = "the pi-vibing-tools package (install it for subagents, or omit it)",
     },
     -- Local model suggestions. Pi also has a built-in provider catalogue; these candidates
     -- are not validation, and model ids configured in the user's models.json are accepted.

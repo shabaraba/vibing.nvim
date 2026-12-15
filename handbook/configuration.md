@@ -386,66 +386,81 @@ Plan mode and a missing permission bridge pass `--no-mcp`, because Pi's `--tools
 otherwise keeps MCP tools enabled. Lightweight calls also disable MCP.
 No approval wait floor has been measured for Pi, so approvals keep the kill-and-retry route.
 
-### Pi: web tools
+### Pi: web tools, todo and subagents come from pi-vibing-tools
 
 Pi's built-in set is `bash`, `read`, `write`, `edit`, `ls`, `grep`, `find` and nothing else — there
-is no web tool of any kind, so a Pi chat could not read a linked issue or look anything up. The same
-extension that carries the permission gate registers two, spelled and shaped like claude's so your
-existing `WebFetch(...)` / `WebSearch(...)` rules apply unchanged. Neither is in
-`DEFAULT_ALLOWED_TOOLS`, because both are external communication.
+is no web tool, no todo list and no subagent of any kind. Those four now live in a separate Pi
+package, [`pi-vibing-tools`](https://github.com/shabaraba/pi-vibing-tools), which vibing.nvim no
+longer bundles:
 
-They ship with the gate rather than beside it on purpose: Pi installs its `tool_call` hook once per
-Agent, so it covers extension-registered tools too, and keeping them in one file is what makes it
-impossible to load the tools without the gate.
+```sh
+pi install git:github.com/shabaraba/pi-vibing-tools@v0.1.0
+```
 
-**`web_fetch`** takes claude's `url` and `prompt` and returns the page as text, with the same
-http→https upgrade, the same "a cross-host redirect is reported rather than followed", and the same
-15-minute cache. Two differences, both forced by what this backend is for:
+or a pinned entry in Pi's `settings.json` `packages` array. The package registers `web_fetch`,
+`web_search`, `todo_write` and `task`, spelled and shaped like claude's so your existing
+`WebFetch(...)`, `WebSearch(...)`, `TodoWrite` and `Task` rules apply unchanged. Neither web tool is
+in `DEFAULT_ALLOWED_TOOLS`, because both are external communication. The package is loaded like any
+other user extension, so its tools pass through the same `tool_call` gate.
 
-- **The prompt is restated, not answered.** Claude Code runs the page through a small fast model.
-  Behind a local endpoint there is no second cheap model to reach for, so the content comes back
-  with `prompt` at the top as the extraction task and the calling model extracts.
-- **A loopback URL is not upgraded to https.** The reason to upgrade is a plaintext hop across a
-  network, and to `localhost` there is not one. Upgrading unconditionally would make the tool unable
-  to read a local docs server, which is squarely the situation a local model is in.
+This is a **breaking change** for Pi users: without the package a Pi chat has no web tools, no todo
+list and no subagent. `grep`, `find` and `ls` are still built in; they are enabled through Pi's own
+`defaultTools` setting (see below), not by vibing.nvim.
 
-`VIBING_PI_WEB_FETCH_MAX_CHARS` (default 51200, Pi's own tool-output cap) and
-`VIBING_PI_WEB_FETCH_TIMEOUT_MS` (default 30000) tune it.
+The retired `ai.agents.pi.extensions.subagents` key is accepted and ignored for one release, with a
+warning naming the package. The old `ai.agents.pi.extensions.web_search` key behaves the same way:
+the provider now travels as the `PI_VIBING_WEB_SEARCH` environment variable (for example
+`ai.agents.pi.env = { PI_VIBING_WEB_SEARCH = "brave" }`), which the package reads.
 
-**`web_search`** needs a real search API, because claude's and codex's are **server-side** — the
+**`web_search` needs a real search API**, because claude's and codex's are **server-side** — the
 search happens inside the inference API and the CLI only asks for it. An OpenAI-compatible local
 endpoint has no such facility. There is no keyless option worth shipping either: measured on
 2026-09-24, DuckDuckGo's HTML endpoints answer `202` with an anomaly page to a non-browser client
-and Mojeek answers `403`, so a scraper would be a feature that is already broken. So set one of:
+and Mojeek answers `403`, so a scraper would be a feature that is already broken. So set one of
+these credentials:
 
-| `ai.agents.pi.extensions.web_search` | Credential             | Notes                                    |
-| ------------------------------------ | ---------------------- | ---------------------------------------- |
-| `"brave"`                            | `BRAVE_SEARCH_API_KEY` | Free tier; a plain web index             |
-| `"tavily"`                           | `TAVILY_API_KEY`       | Free tier; summarisation-oriented        |
-| `"searxng"`                          | `SEARXNG_URL`          | Self-hosted; needs `format=json` enabled |
+| Credential             | `PI_VIBING_WEB_SEARCH` | Notes                                    |
+| ---------------------- | ---------------------- | ---------------------------------------- |
+| `BRAVE_SEARCH_API_KEY` | `"brave"`              | Free tier; a plain web index             |
+| `TAVILY_API_KEY`       | `"tavily"`             | Free tier; summarisation-oriented        |
+| `SEARXNG_URL`          | `"searxng"`            | Self-hosted; needs `format=json` enabled |
 
-With none set the tool is **not registered at all** rather than registered and always failing: an
+`PI_VIBING_WEB_SEARCH` defaults to `auto`, which uses whichever credential is present in that
+order; set it only to choose the provider or to turn the tool off.
+
+With no credential the tool is **not registered at all** rather than registered and always failing: an
 absent tool is a fact the model can plan around, while one that errors on every call gets retried.
-`allowed_domains` / `blocked_domains` are applied to the results here rather than passed through,
+`allowed_domains` / `blocked_domains` are applied in the package rather than passed through,
 because only one of the three providers takes them and a rule has to mean the same thing whichever
-is configured. Only the provider _name_ travels to the extension — the credential stays in your
-environment, since a search key in `setup()` is a key in a dotfiles repository.
+is configured. The credential stays in your environment; only the provider name travels to the
+package.
 
 ### Pi: the rest of the tool surface
 
 Pi starts with `read`, `bash`, `edit` and `write` active; `grep`, `find` and `ls` are built in but
-inactive (measured on Pi 0.87.1 and 1.9.0). The extension adds what claude has and Pi lacks, all of it
-behind the same permission gate, and all of it in `pi-extension/` and the `pi_*` Lua modules:
+inactive (measured on Pi 0.87.1 and 1.9.0). Which of them start active is now Pi's own `defaultTools`
+setting, not vibing.nvim's. What vibing.nvim still contributes to a Pi run:
 
-| Tool / feature     | How it works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grep` `find` `ls` | Activated by `VIBING_PI_ENABLE_TOOLS` from the extension. A plan or degraded run carries `--tools` and gets none.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `todo_write`       | Claude's `TodoWrite` contract (whole list per call); mapped to `TodoWrite` for rendering and rules.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `task`             | Runs a separate `pi --mode json` child with the same bridge and model; `explore` is read-only. Maps to `Task`. Off with `ai.agents.pi.extensions.subagents = false`. A child cannot start another.                                                                                                                                                                                                                                                                                                                           |
-| vibing-nvim MCP    | Registered per session with `pi.registerMcpServer` (Pi 1.2.0+); `~/.pi/agent/mcp.json` is never written. Off with `ai.agents.pi.mcp.enabled = false`. Tools are declared `direct` (`ai.agents.pi.extensions.mcp_exposure`): Pi's own default, `codemode`, declares none, and on 1.9.0 the model first tried to script `tools.nvim_list_windows` and failed (measured). `direct` called it on the first try but added about 10k tokens of context per request; `deferred` and `codemode` are the cheaper options, unmeasured. |
-| Skills             | Each resolved plugin's `skills/` plus `ai.agents.pi.extensions.skills` (a list of directories) via `--skill`.                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Extension dialogs  | `select` / `confirm` / `input` / `editor` requests are answered with `vim.ui`; dismissing answers `cancelled`.                                                                                                                                                                                                                                                                                                                                                                                                               |
-| System prompt      | `--append-system-prompt`: worktree rule, background-job policy, question protocol, `nvim_*` guidance only when the MCP server is registered.                                                                                                                                                                                                                                                                                                                                                                                 |
+| Tool / feature    | How it works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| vibing-nvim MCP   | Registered per session with `pi.registerMcpServer` (Pi 1.2.0+); `~/.pi/agent/mcp.json` is never written. Off with `ai.agents.pi.mcp.enabled = false`. Tools are declared `direct` (`ai.agents.pi.extensions.mcp_exposure`): Pi's own default, `codemode`, declares none, and on 1.9.0 the model first tried to script `tools.nvim_list_windows` and failed (measured). `direct` called it on the first try but added about 10k tokens of context per request; `deferred` and `codemode` are the cheaper options, unmeasured. |
+| Skills            | Each resolved plugin's `skills/` plus `ai.agents.pi.extensions.skills` (a list of directories) via `--skill`.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Extension dialogs | `select` / `confirm` / `input` / `editor` requests are answered with `vim.ui`; dismissing answers `cancelled`.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| System prompt     | `--append-system-prompt`: worktree rule, background-job policy, question protocol, `nvim_*` guidance only when the MCP server is registered.                                                                                                                                                                                                                                                                                                                                                                                 |
+
+**Provider, model, compaction, `defaultTools` and skills are Pi's.** A minimal
+`~/.pi/agent/settings.json`:
+
+```json
+{
+  "defaultTools": ["read", "bash", "edit", "write", "grep", "find", "ls"],
+  "compaction": { "enabled": true }
+}
+```
+
+`models.json` supplies each model's `contextWindow`, which is what Pi's compaction triggers against
+(`contextWindow - reserveTokens`). vibing.nvim's `chat.context.compaction` is not applied to Pi; see
+[Automatic compaction](#automatic-compaction).
 
 `--no-mcp` is sent only to a Pi that has an MCP client (1.2.0+, the same minimum that admits any
 request at all), so the version is measured once per binary with `pi --version` (`pi_version.lua`);
@@ -461,7 +476,9 @@ share one `tool_call` pipeline. The contract has four parts:
 
 - **The tool names vibing.nvim's rules apply to are** `bash`, `powershell`, `read`, `edit`,
   `write`, `grep`, `find`, `ls`, `web_fetch`, `web_search`, `todo_write` and `task`
-  (`pi_tool_vocabulary.lua`). `powershell` is judged as `Bash`; `find` and `ls` as `Glob`. A tool
+  (`pi_tool_vocabulary.lua`). The last four are not Pi built-ins: they arrive with the optional
+  `pi-vibing-tools` package, and the vocabulary keeps mapping them so the user's rules still judge
+  them when it is installed. `powershell` is judged as `Bash`; `find` and `ls` as `Glob`. A tool
   registered under any other name matches no built-in rule and asks.
 - **An approved call's input is frozen.** CLI-provided extensions load before the user's
   (`--extension` first, then the enabled set), so vibing.nvim's `tool_call` handler runs first and
@@ -480,8 +497,9 @@ share one `tool_call` pipeline. The contract has four parts:
   sets `VIBING_PI_HOOK_SCRIPT` and `VIBING_PI_HOOK_TIMEOUT_SEC` for the gate itself, and
   `VIBING_PI_BRIDGE` (the absolute path of this extension's bundle, the same path passed to
   `--extension`) plus `VIBING_PI_BIN` (the resolved `pi` executable) for anything that starts
-  another Pi. The `task` tool starts its subagent with `--extension "$VIBING_PI_BRIDGE"` for this
-  reason, and its child inherits both variables.
+  another Pi. `pi-vibing-tools`'s `task` tool is the consumer: it starts its subagent with
+  `--extension "$VIBING_PI_BRIDGE"` and sets `VIBING_PI_SUBAGENT=1`, and the bridge skips its own
+  MCP registration in that child because the parent already registered the servers.
 
 **A child `pi` started without `--extension "$VIBING_PI_BRIDGE"` runs outside the gate.** Nothing
 then checks its tool calls, so its `bash` and writing tools run with `permissions.deny` and the
@@ -1043,7 +1061,7 @@ context warnings remain independently controlled.
 
 ### Automatic compaction
 
-`chat.context.compaction` uses one setting for the three backends that expose compaction:
+`chat.context.compaction` uses one setting for the two backends vibing.nvim drives compaction on:
 
 ```lua
 chat = {
@@ -1083,13 +1101,12 @@ still works even though Codex's JSONL stream does not expose the current context
 `chat.context.warn_tokens`. Lightweight utility calls such as title generation and `/summarize` do not inherit
 the chat threshold.
 
-On **Pi**, the threshold travels to the bundled extension as `VIBING_PI_COMPACT_AT`. When a run ends
-with the context at or above it, the extension starts Pi's own compaction (`ctx.compact()`), which
-runs after `agent_settled`, so the turn you are reading is already complete. Pi's built-in
-compaction stays on as well, but it fires only `reserveTokens` (16384) short of the model's declared
-`contextWindow`, which for a 1M-window model is far later than `threshold_tokens`. Measured with a
-real Pi: a session below Pi's `keepRecentTokens` (20000) answers "Nothing to compact", and a larger
-one gets a summary.
+On **Pi**, vibing.nvim no longer reads `chat.context.compaction` and does not trigger compaction.
+Use Pi's own `compaction` settings in `~/.pi/agent/settings.json` or
+`<project>/.pi/settings.json`; Pi fires when the context exceeds the active model's declared
+`contextWindow` minus `reserveTokens` (16384 by default), and `keepRecentTokens` (20000) decides
+what survives. The model's `contextWindow` comes from `models.json`, so a model without one has no
+meaningful trigger.
 
 `enabled = false` means vibing.nvim supplies no override. It does not disable any CLI's own
 default near-limit compaction. `at <= 0` likewise disables vibing.nvim's trigger/override.

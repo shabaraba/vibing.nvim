@@ -23,11 +23,11 @@ describe("pi_tool_vocabulary", function()
       assert.equals(Vocabulary.to_canonical("bash"), Vocabulary.to_canonical("powershell"))
     end)
 
-    it("maps the two web tools vibing.nvim adds to pi", function()
-      -- Pi ships no web tool at all; `pi-extension/src/index.ts` registers these. Unmapped, a
+    it("maps the two web tools the pi-vibing-tools package adds", function()
+      -- Pi ships no web tool at all; the optional package registers these. Unmapped, a
       -- `WebFetch` deny rule -- and the fact that neither tool is in `DEFAULT_ALLOWED_TOOLS`
       -- because both are external communication -- would apply to every backend except the one
-      -- where vibing.nvim wrote the tool itself.
+      -- where the tool is registered.
       assert.equals("WebFetch", Vocabulary.to_canonical("web_fetch"))
       assert.equals("WebSearch", Vocabulary.to_canonical("web_search"))
     end)
