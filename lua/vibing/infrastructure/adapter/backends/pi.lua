@@ -56,6 +56,7 @@ local M = {
     parts = {
       { kind = "args", "--mode", "json", unless = "duplex" },
       { kind = "args", "--mode", "rpc", when = "duplex" },
+      { kind = "extra", fn = PiCommandBuilder.version_args },
       { kind = "extra", fn = PiCommandBuilder.provider_args },
       { kind = "extra", fn = PiCommandBuilder.mcp_args, unless = "lightweight" },
       { kind = "model", flag = "--model", names = "native" },

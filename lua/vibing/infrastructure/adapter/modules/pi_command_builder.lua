@@ -2,6 +2,7 @@
 --- @module vibing.infrastructure.adapter.modules.pi_command_builder
 
 local Notify = require("vibing.core.utils.notify")
+local PiAgentDir = require("vibing.infrastructure.adapter.modules.pi_agent_dir")
 local PiMcpServers = require("vibing.infrastructure.adapter.modules.pi_mcp_servers")
 local PiVersion = require("vibing.infrastructure.adapter.modules.pi_version")
 local RequestBuilder = require("vibing.infrastructure.adapter.modules.request_builder")
@@ -73,6 +74,23 @@ function M.provider_args(ctx)
     error("Pi provider requires a model; configure " .. (helpers and "ai.helpers.model" or "ai.chat.model or chat model frontmatter"))
   end
   return { "--provider", provider }
+end
+
+--- @param ctx Vibing.RequestContext
+--- @return string[]
+function M.version_args(ctx)
+  local version = PiVersion.get(ctx.config)
+  if version and not PiVersion.at_least(version, PiVersion.MINIMUM) then
+    PiVersion.invalidate(ctx.config)
+    error(
+      string.format(
+        "Pi %s is too old. vibing.nvim requires Pi %s or newer; upgrade from https://pi.dev",
+        PiVersion.format(version),
+        PiVersion.format(PiVersion.MINIMUM)
+      )
+    )
+  end
+  return {}
 end
 
 --- @param config Vibing.Config
@@ -202,6 +220,7 @@ end
 --- @param opts Vibing.AdapterOpts
 --- @param config Vibing.Config
 function M.apply_env(env, opts, config)
+  PiAgentDir.apply_env(env, config)
   if (opts or {}).lightweight then
     return
   end

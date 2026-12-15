@@ -258,6 +258,10 @@ M.AGENTS = {
         kind = "string",
         default = "",
       },
+      agent_dir = {
+        kind = "string",
+        default = "",
+      },
       -- Which backend `web_search` uses. Pi has no web tool at all, so vibing.nvim registers one
       -- through `pi-extension/`, and unlike claude and codex — whose search happens server-side
       -- inside the inference API — it has to call a real search API itself. `auto` takes whichever

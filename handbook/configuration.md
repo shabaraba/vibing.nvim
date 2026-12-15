@@ -354,6 +354,25 @@ needs no `--model` at startup.
 A typo is therefore visible in two places: the warning Pi prints, and the model reported in the chat
 footer, which the decoder emits from the stream for exactly that reason.
 
+**The config directory is `ai.agents.pi.extensions.agent_dir`, and the minimum Pi is 1.2.0.** Pi
+resolves its directory from `--agent-dir <dir>`, else the `PI_CODING_AGENT_DIR` environment
+variable, else `~/.pi/agent`. vibing.nvim never passes the flag — the minimum version does not
+implement it — and instead delivers a non-empty setting as `PI_CODING_AGENT_DIR` to the child, on
+every request, including lightweight/helper calls, so that `auth.json` and `models.json` are the
+same files for the chat and for title generation. The value is absolute: `~` is expanded and a
+relative setting is resolved against Neovim's current directory, because Pi would resolve its own
+relative value against the chat's cwd. The directory holds `settings.json`, `models.json`,
+`auth.json` and sessions, so pointing vibing.nvim at a different directory separates its login and
+session history from the terminal `pi` you run yourself; child processes inherit the variable. A
+non-empty setting whose directory does not exist warns once and still starts Pi. The `/skill:` menu
+reads `<resolved directory>/skills`.
+
+The RPC protocol vibing.nvim speaks needs **Pi 1.2.0 or newer**. A measured older version fails the
+request with the found version, the minimum and the upgrade address (`https://pi.dev`); a version
+that cannot be measured is allowed. A rejected version is dropped from the per-binary cache, so the
+next request measures again and an in-place upgrade takes effect without restarting Neovim. The same
+1.2.0 gate decides whether `--no-mcp` is available.
+
 **Resident RPC by default.** Pi chats run `pi --mode rpc` and reuse one process for
 successive prompts. `get_state` supplies the session id; `prompt` responses acknowledge a run,
 and `agent_settled` completes it after tools and retries. `abort` cancels an active run while
@@ -428,9 +447,9 @@ behind the same permission gate, and all of it in `pi-extension/` and the `pi_*`
 | Extension dialogs  | `select` / `confirm` / `input` / `editor` requests are answered with `vim.ui`; dismissing answers `cancelled`.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | System prompt      | `--append-system-prompt`: worktree rule, background-job policy, question protocol, `nvim_*` guidance only when the MCP server is registered.                                                                                                                                                                                                                                                                                                                                                                                 |
 
-`--no-mcp` is sent only to a Pi that has an MCP client: 0.87.1 answers `Unknown option` and fails the
-run, so the version is measured once per binary with `pi --version` (`pi_version.lua`); an unmeasurable
-version is treated as current.
+`--no-mcp` is sent only to a Pi that has an MCP client (1.2.0+, the same minimum that admits any
+request at all), so the version is measured once per binary with `pi --version` (`pi_version.lua`);
+an unmeasurable version is treated as current.
 
 Not measured: whether Pi hands a stdio MCP server the whole environment (the extension passes the
 `VIBING_*` binding variables explicitly), and whether `nvim_*` calls reach the editor end to end.
