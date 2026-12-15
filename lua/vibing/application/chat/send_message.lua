@@ -298,10 +298,17 @@ function M.execute(adapter, callbacks, message, config)
 end
 
 ---セッションエラーかどうかを判定
+---
+---プロバイダが返すリクエスト拒否（`invalid_request_error`）は、この1回の送信が拒否された
+---だけでセッションは生きている。本文中の `invalid` の一語でセッションエラーと見なすと、
+---会話がそのまま再開できるのにIDを捨ててしまう。
 ---@param error_msg string エラーメッセージ
 ---@return boolean
 local function is_session_error(error_msg)
   local lower_msg = error_msg:lower()
+  if lower_msg:find("invalid_request_error", 1, true) then
+    return false
+  end
   return lower_msg:match("session") or lower_msg:match("invalid") or lower_msg:match("expired")
 end
 
