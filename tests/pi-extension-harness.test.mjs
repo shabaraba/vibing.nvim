@@ -22,6 +22,7 @@ const VARS = [
   'VIBING_PI_MCP_SERVERS',
   'VIBING_PI_SUBAGENT',
   'VIBING_PI_BIN',
+  'VIBING_PI_BRIDGE',
   'VIBING_NVIM_RPC_PORT',
   'VIBING_PROCESS_ID',
 ];
@@ -152,6 +153,13 @@ test('a subagent is started with the bridge, the parent model, and no way to nes
   assert.equal(env.VIBING_PI_SUBAGENT, '1');
   assert.equal(env.VIBING_PI_ENABLE_TOOLS, 'grep,ls');
   assert.equal(env.KEEP, '1');
+});
+
+test('a subagent uses the bridge path the parent published', async () => {
+  const { childArgs } = await load('task_tool.js');
+  process.env.VIBING_PI_BRIDGE = '/published/pi-extension/dist/index.js';
+  const args = childArgs({ description: 'd', prompt: 'x' }, undefined);
+  assert.equal(args[args.indexOf('--extension') + 1], '/published/pi-extension/dist/index.js');
 });
 
 function stubPi(script) {

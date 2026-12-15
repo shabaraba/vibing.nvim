@@ -80,6 +80,56 @@ describe("can_use_tool", function()
     end)
   end)
 
+  describe("backend-declared uninterpretable input", function()
+    local vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
+
+    local function decision(name, input, overrides)
+      return can_use_tool.can_use_tool(
+        name,
+        input,
+        make_config(vim.tbl_extend("force", {
+          allowed_tools = { "Bash", "Read", "Edit", "Write" },
+          is_incomplete_input = vocabulary.is_incomplete_input,
+        }, overrides or {}))
+      ).behavior
+    end
+
+    it("asks for a mapped Bash call with no command instead of matching the allow list", function()
+      assert.equals("ask", decision("Bash", {}))
+      assert.equals("ask", decision("Bash", { command = 42 }))
+      assert.equals("allow", decision("Bash", { command = "ls" }))
+    end)
+
+    it("asks for a file tool with no path instead of taking the always-allowed route", function()
+      for _, name in ipairs({ "Read", "Edit", "Write" }) do
+        assert.equals("ask", decision(name, {}), name)
+      end
+      assert.equals("allow", decision("Read", { file_path = "a.lua" }))
+    end)
+
+    it("asks even where a mode would otherwise approve the call", function()
+      assert.equals("ask", decision("Read", {}, { permission_mode = "auto" }))
+      assert.equals("ask", decision("Edit", {}, { permission_mode = "acceptEdits" }))
+    end)
+
+    it("still denies an incomplete call the deny list names", function()
+      assert.equals("deny", decision("Bash", {}, { denied_tools = { "Bash" } }))
+      assert.equals("deny", decision("Read", {}, { denied_tools = { "Read" } }))
+    end)
+
+    it("denies instead of asking in dontAsk mode", function()
+      assert.equals("deny", decision("Bash", {}, { permission_mode = "dontAsk" }))
+    end)
+
+    it("lets an explicit session grant release an incomplete call", function()
+      assert.equals("allow", decision("Bash", {}, { session_allowed_tools = { "Bash" } }))
+    end)
+
+    it("asks for a tool the vocabulary does not know", function()
+      assert.equals("ask", decision("some_extension_tool", {}))
+    end)
+  end)
+
   describe("Neovim-owned background-job policy", function()
     local function decision(input, overrides)
       return can_use_tool.can_use_tool("Bash", input, make_config(vim.tbl_extend("force", {

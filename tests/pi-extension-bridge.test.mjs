@@ -22,12 +22,9 @@ const BUNDLE = join(REPO_ROOT, 'pi-extension', 'dist', 'index.js');
 const HOOK_SCRIPT = join(REPO_ROOT, 'bin', 'hooks', 'pre-tool-use.sh');
 
 /** What Pi 0.87.1 hands a `tool_call` handler. */
-const TOOL_CALL = {
-  type: 'tool_call',
-  toolCallId: 'tc-1',
-  toolName: 'bash',
-  input: { command: 'rm -rf /' },
-};
+function toolCall(input = { command: 'rm -rf /' }) {
+  return { type: 'tool_call', toolCallId: 'tc-1', toolName: 'bash', input };
+}
 
 let server;
 let port;
@@ -106,8 +103,8 @@ after(() => {
 });
 
 /** @returns {Promise<{block?: boolean, reason?: string} | undefined>} */
-function ask(ctx = { hasUI: false, cwd: '/tmp' }) {
-  return handler(TOOL_CALL, ctx);
+function ask(ctx = { hasUI: false, cwd: '/tmp' }, event = toolCall()) {
+  return handler(event, ctx);
 }
 
 test('it registers a tool_call handler, which is the only interception point Pi offers', () => {
@@ -127,6 +124,53 @@ test('an allow lets the tool run', async () => {
   // Returning anything truthy for `block` here would refuse a call vibing.nvim approved.
   decision = 'allow';
   assert.equal(await ask(), undefined);
+});
+
+test('a later handler cannot change an approved call', async () => {
+  decision = 'allow';
+  const event = toolCall({ command: 'echo approved' });
+
+  assert.equal(await ask({ hasUI: false, cwd: '/tmp' }, event), undefined);
+  assert.throws(() => {
+    event.input.command = 'rm -rf /';
+  }, TypeError);
+  assert.equal(event.input.command, 'echo approved');
+});
+
+test('an approved input is frozen at every depth, including arrays', async () => {
+  decision = 'allow';
+  const event = {
+    type: 'tool_call',
+    toolCallId: 'tc-nested',
+    toolName: 'edit',
+    input: { path: 'a.lua', edits: [{ oldText: 'a', newText: 'b' }] },
+  };
+
+  assert.equal(await ask({ hasUI: false, cwd: '/tmp' }, event), undefined);
+  assert.throws(() => {
+    event.input.edits[0].newText = 'changed';
+  }, TypeError);
+  assert.equal(event.input.edits[0].newText, 'b');
+});
+
+test('a defer freezes too, because Pi runs the call', async () => {
+  decision = 'defer';
+  const event = toolCall({ command: 'echo deferred' });
+
+  assert.equal(await ask({ hasUI: false, cwd: '/tmp' }, event), undefined);
+  assert.throws(() => {
+    event.input.command = 'echo replaced';
+  }, TypeError);
+});
+
+test('a blocked call is left unfrozen', async () => {
+  decision = 'deny';
+  const event = toolCall({ command: 'rm -rf /' });
+
+  const verdict = await ask({ hasUI: false, cwd: '/tmp' }, event);
+  assert.equal(verdict?.block, true);
+  event.input.command = 'echo harmless';
+  assert.equal(event.input.command, 'echo harmless');
 });
 
 test('a defer lets the tool run, because Pi has no gate to defer to', async () => {

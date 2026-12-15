@@ -136,6 +136,7 @@ local function build_permission_config(turn_id)
         and vim.tbl_get(config, "integrations", "nvim", "enabled")
       or false,
     is_always_allowed = o._tool_vocabulary and o._tool_vocabulary.is_always_allowed,
+    is_incomplete_input = o._tool_vocabulary and o._tool_vocabulary.is_incomplete_input,
     exclusive_tools = o.exclusive_tools,
   }
 end

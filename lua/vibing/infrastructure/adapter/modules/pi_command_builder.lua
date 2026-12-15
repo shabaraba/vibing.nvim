@@ -225,9 +225,14 @@ function M.apply_env(env, opts, config)
     return
   end
   local SettingsGenerator = require("vibing.infrastructure.hooks.settings_generator")
+  local PiSettingsGenerator = require("vibing.infrastructure.hooks.pi_settings_generator")
   local WaitBudget = require("vibing.infrastructure.hooks.wait_budget")
   env.VIBING_PI_HOOK_SCRIPT = SettingsGenerator.get_hook_script_path()
   env.VIBING_PI_HOOK_TIMEOUT_SEC = tostring(WaitBudget.cli_timeout_sec())
+  local bridge = PiSettingsGenerator.bundle_path()
+  if vim.fn.filereadable(bridge) == 1 then
+    env.VIBING_PI_BRIDGE = bridge
+  end
 
   local web_search = vim.tbl_get(config or {}, "ai", "agents", "pi", "extensions", "web_search")
   env.VIBING_PI_WEB_SEARCH = type(web_search) == "string" and web_search ~= "" and web_search or "auto"

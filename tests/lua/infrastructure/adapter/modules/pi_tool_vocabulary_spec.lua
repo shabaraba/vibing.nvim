@@ -77,6 +77,33 @@ describe("pi_tool_vocabulary", function()
     end)
   end)
 
+  describe("is_incomplete_input", function()
+    it("flags a Bash call with no string command", function()
+      assert.is_true(Vocabulary.is_incomplete_input("Bash", {}))
+      assert.is_true(Vocabulary.is_incomplete_input("Bash", { command = 42 }))
+      assert.is_false(Vocabulary.is_incomplete_input("Bash", { command = "ls" }))
+    end)
+
+    it("flags a file tool with no path", function()
+      for _, name in ipairs({ "Read", "Edit", "Write" }) do
+        assert.is_true(Vocabulary.is_incomplete_input(name, {}), name)
+        assert.is_true(Vocabulary.is_incomplete_input(name, { file_path = "" }), name)
+        assert.is_false(Vocabulary.is_incomplete_input(name, { file_path = "a.lua" }), name)
+      end
+    end)
+
+    it("leaves a tool whose input names something else alone", function()
+      assert.is_false(Vocabulary.is_incomplete_input("Grep", { pattern = "x" }))
+      assert.is_false(Vocabulary.is_incomplete_input("Glob", {}))
+      assert.is_false(Vocabulary.is_incomplete_input("WebFetch", { url = "https://example.com" }))
+      assert.is_false(Vocabulary.is_incomplete_input("some_extension_tool", {}))
+    end)
+
+    it("flags input that is not a table at all", function()
+      assert.is_true(Vocabulary.is_incomplete_input("Bash", "ls"))
+    end)
+  end)
+
   describe("normalize_input", function()
     it("lifts pi's `path` into file_path, which is what paths rules read", function()
       local out = Vocabulary.normalize_input({ path = "lua/a.lua" })

@@ -330,4 +330,50 @@ describe("permission handler tool vocabulary", function()
     )
     assert.equals("a.lua", normalized.file_path)
   end)
+
+  it("asks instead of allowing a pi call whose input does not name what it acts on", function()
+    local vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary")
+    for _, case in ipairs({
+      { request_id = "req-pi-no-command", tool_name = "bash", allow = { "Bash", "Bash(*)" } },
+      { request_id = "req-pi-no-path", tool_name = "read", allow = { "Read" } },
+    }) do
+      permission.set_active_opts(CHAT.turn_id, {
+        permissions_allow = case.allow,
+        permissions_deny = {},
+        permission_mode = "default",
+        _tool_vocabulary = vocabulary,
+      })
+
+      write_raw_request(case.request_id, { toolName = case.tool_name, input = {} })
+      local result = permission.check_tool_permission({
+        request_id = case.request_id,
+        process_id = CHAT.process_id,
+      })
+
+      assert.equals("pending", result.status, case.request_id)
+      vim.wait(500, function()
+        return read_response(case.request_id) ~= nil
+      end)
+      assert.equals(
+        "deny",
+        read_response(case.request_id).hookSpecificOutput.permissionDecision,
+        case.request_id
+      )
+    end
+  end)
+
+  it("still refuses an input-poor call that a deny entry names", function()
+    permission.set_active_opts(CHAT.turn_id, {
+      permissions_deny = { "Bash" },
+      _tool_vocabulary = require("vibing.infrastructure.adapter.modules.pi_tool_vocabulary"),
+    })
+
+    write_raw_request("req-pi-empty-denied", { toolName = "bash", input = {} })
+    local result = permission.check_tool_permission({
+      request_id = "req-pi-empty-denied",
+      process_id = CHAT.process_id,
+    })
+
+    assert.equals("denied", result.status)
+  end)
 end)
