@@ -10,6 +10,7 @@ local QuestionBlock = require("vibing.presentation.chat.modules.question_block")
 local TurnRegistry = require("vibing.infrastructure.adapter.modules.turn_registry")
 local KeymapHandler = require("vibing.presentation.chat.modules.keymap_handler")
 local Fs = require("vibing.core.utils.fs")
+local UndoBlock = require("vibing.core.utils.undo_block")
 
 local function sync_pile_marks(bufnr)
   if bufnr then
@@ -1416,6 +1417,11 @@ function ChatBuffer:_flush_chunks()
   if leftover ~= "" then
     self._chunk_parts[1] = leftover
   end
+
+  -- 書いた直後にブロックを閉じる。閉じないまま放置すると、1ターン分の出力がひとつの
+  -- undo エントリになり、'undolevels' では捨てられないので上限が効かない（#996）。
+  -- 空のときは上の早期 return が抜けるので、変更の無いバッファにエントリは作られない
+  UndoBlock.break_block(self.buf)
 end
 
 ---ストリーミングチャンクを追加（バッファリング有効）
@@ -1504,6 +1510,10 @@ function ChatBuffer:add_user_section()
   -- なった以上（#778、#788）、ターンの終わりがもう一度描くと**同じものが2つ**出る。どちらの
   -- プロンプトに答えられるのかは見た目では区別がつかない
   self._prompts_rendered_unsent = #(self._pending_approvals or {}) > 0 or drew_model_approvals
+  -- ここから下に書くのは人間。入力欄を描き終えた時点でブロックを閉じておくと、次に打つ1文字が
+  -- 必ず自分のエントリに入る。閉じないと `u` が「打ち間違い」ではなく「応答の末尾＋打ち間違い」を
+  -- 消す。ターン終了・ターン途中のプロンプト描画・スラッシュコマンドがすべてここへ合流する
+  UndoBlock.break_block(self.buf)
   -- NOTE: Don't clear _pending_approvals here!
   -- They need to persist until the user answers, and each one is dropped individually by
   -- `approval_decision.consume` when its own answer is spent.
