@@ -1209,5 +1209,92 @@ describe("send_message", function()
 
       vim.api.nvim_buf_delete(buf, { force = true })
     end)
+
+    -- プロバイダが1回のリクエストを拒否しただけ（`invalid_request_error`）でセッションIDを
+    -- 捨てると、次のターンは会話の続きではなく新しいセッションになる。実際に Pi + Command
+    -- Code で起きた: 400 の本文に `invalid` が含まれるという理由だけで、まだ再開できる
+    -- セッションが破棄され、`/recall` で読み直す羽目になった。
+    it("keeps the session when the provider rejects one request as invalid", function()
+      local buf = chat_buffer()
+      local updates = {}
+      local callbacks = {
+        get_bufnr = function()
+          return buf
+        end,
+        get_session_id = function()
+          return "kept-session"
+        end,
+        get_cwd = function()
+          return nil
+        end,
+        update_session_id = function(id)
+          table.insert(updates, id == nil and "reset" or id)
+        end,
+        append_chunk = function(_) end,
+        add_user_section = function() end,
+      }
+      local adapter = {
+        supports = function()
+          return false
+        end,
+      }
+
+      SendMessage._handle_response(
+        {
+          content = "",
+          error = '400 {"type":"error","error":{"type":"invalid_request_error",'
+            .. '"message":"The provider rejected this request (type: invalid_request_error)."}}',
+          _turn_id = "turn-1",
+        },
+        callbacks,
+        adapter,
+        {},
+        {},
+        "msg"
+      )
+
+      assert.same({}, updates)
+
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
+
+    it("still resets the session when the backend loses it", function()
+      local buf = chat_buffer()
+      local updates = {}
+      local callbacks = {
+        get_bufnr = function()
+          return buf
+        end,
+        get_session_id = function()
+          return "lost-session"
+        end,
+        get_cwd = function()
+          return nil
+        end,
+        update_session_id = function(id)
+          table.insert(updates, id == nil and "reset" or id)
+        end,
+        append_chunk = function(_) end,
+        add_user_section = function() end,
+      }
+      local adapter = {
+        supports = function()
+          return false
+        end,
+      }
+
+      SendMessage._handle_response(
+        { content = "", error = "No session found to resume.", _turn_id = "turn-1" },
+        callbacks,
+        adapter,
+        {},
+        {},
+        "msg"
+      )
+
+      assert.same({ "reset" }, updates)
+
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
   end)
 end)
