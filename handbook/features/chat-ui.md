@@ -261,6 +261,61 @@ id are the newest turn's and are the only ones that can still be right. And the 
 `vim.schedule`d: waking the chat starts a turn that calls back into `duplex_pool.acquire`, and the
 reclaim it would re-enter has not killed its process yet.
 
+## Gradient Animation and Streaming Undo (#996)
+
+The rainbow on line numbers while a reply streams used to **re-create every line's extmark on
+every tick** (`nvim_buf_clear_namespace` + `nvim_buf_set_extmark` per line, 100ms apart). Each
+created mark records a save-position undo object, and nothing syncs the undo block during a turn,
+so the block grows for the whole turn. Measured with a 12,000-line buffer and 3,000 ticks, RSS went
+from 5MB to **2,178MB** (`nvim --embed` reached 42GB in the issue report); 3,000 lines × 300 ticks
+was already 4MB → 58MB, and 6,000 × 600 was 5MB → 212MB.
+
+**The fix is to move the colour, not the marks.** `gradient_animation.lua` places one extmark per
+line once (`number_hl_group = VibingGradient<bufnr>_<row % 58 + 1>`) and thereafter only calls
+`nvim_set_hl` on those 58 groups per tick, rotating `fg` through the 58 colours. Line `r` then shows
+`colors[((r + offset) % 58) + 1]`, the same frame the old implementation painted. It is O(1) in the
+line count per tick, and the same 12,000 × 3,000 run stays at **13MB** (flat).
+
+Details that are easy to break:
+
+- **`right_gravity = false` on the per-line marks.** Streaming rewrites the last line; with default
+  gravity its mark is pushed past the end of the buffer each time. With `false` it stays on the
+  rewritten row.
+- **Line tracking comes from `nvim_buf_attach` → `on_lines`.** The callback only records the union
+  of changed `[first, new_last)` ranges (it is a fast context). A deletion, reload or nil range sets
+  `dirty_all`; the tick then repaints the whole buffer, because collapsed marks pile up at the
+  deletion row. `on_lines` is detached lazily by returning `true` once `state.stopped` is set.
+- **Union over stale coordinates is incomplete in principle**, so every 50th tick does a full
+  repaint as a safety net. `get_extmarks` over 12,000 marks costs ~1ms, and 58 `nvim_set_hl` calls
+  cost ~0.7ms per tick.
+- **Waiting for a human is the same rotation.** While `is_waiting()` is true, all 58 groups get
+  `ui.gradient.waiting_color` + bold (flow pauses; it resumes from the same offset). No extmark is
+  touched, and the shared `VibingLineNrWaiting` group is gone.
+- **Hidden buffers are skipped** (`vim.fn.bufwinid(bufnr) == -1`): no marks, no colour writes, no
+  API calls beyond the predicate. On becoming visible again the next tick catches up and turns
+  `number` back on if the new window had it off. Chats in other tabs count as hidden — `bufwinid`
+  searches the current tabpage only.
+
+**Streaming undo is closed per flush.** Writing text does not end an undo block, and Lua has no
+`u_sync`; the public way to close one is writing `'undolevels'` back (`:h undo-close-block`).
+`core/utils/undo_block.lua` does that inside `nvim_buf_call` with `noautocmd let &l:undolevels =
+&l:undolevels`, so it closes the block without firing `OptionSet` ~20 times a second. It is called
+at the end of `ChatBuffer:_flush_chunks` (after the early return, so an empty flush creates no
+entry) and at the end of `add_user_section` (so the human's next keystroke is its own undo entry
+instead of being joined with the end of the reply). This bounds the text-history side of the same
+growth; without it a whole turn's output is one `undolevels`-exempt entry.
+
+Regression tests live in `tests/lua/ui/gradient_animation_spec.lua` (mark-placement **call count**,
+not extmark ids — nvim reuses freed ids, so an id comparison cannot tell a re-created mark from a
+kept one), `tests/lua/core/utils/undo_block_spec.lua`, and
+`tests/lua/presentation/chat/buffer_streaming_undo_spec.lua`. `OptionSet` is not observable under
+plenary, so the `noautocmd` property has no spec.
+
+To re-measure (plain Neovim, no plugin loaded): create a buffer with `LINES` lines, create a
+namespace, and run `TICKS` iterations of either (a) clear the namespace and set one extmark per line
+with `number_hl_group`, or (b) keep the extmarks and call `nvim_set_hl` on 58 groups; append two
+lines per tick as streaming does, and print `vim.uv.resident_set_memory()` before and after.
+
 ## Message Timestamps
 
 Chat messages include timestamps in their headers (`## User <!-- 2025-12-28 14:30:00 -->`) for
