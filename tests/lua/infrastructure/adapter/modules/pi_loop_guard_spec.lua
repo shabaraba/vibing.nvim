@@ -88,6 +88,15 @@ describe("Pi loop guard", function()
       assert.is_nil(feed(guard, thoughtful, Guard.MAX_EMPTY_MESSAGES + 1))
     end)
 
+    it("does not count a message that calls a tool, even when its thinking is blank", function()
+      local guard = Guard.new()
+      local calling = assistant({
+        { type = "thinking", thinking = " " },
+        { type = "toolCall", name = "bash", arguments = { command = "ls" } },
+      })
+      assert.is_nil(feed(guard, calling, Guard.MAX_EMPTY_MESSAGES + 1))
+    end)
+
     it("does not count a message without any thinking block", function()
       local guard = Guard.new()
       assert.is_nil(feed(guard, assistant({ { type = "text", text = " " } }), Guard.MAX_EMPTY_MESSAGES + 1))

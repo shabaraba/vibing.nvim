@@ -40,6 +40,8 @@ local function is_empty_message(message)
       end
     elseif block.type == "text" and not is_placeholder(block.text) then
       return false
+    elseif block.type == "toolCall" then
+      return false
     end
   end
   return saw_thinking
