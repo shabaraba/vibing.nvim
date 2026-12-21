@@ -245,7 +245,7 @@ Update documentation when:
 Files to update:
 
 - `README.md` - User-facing documentation
-- `doc/vibing.txt` - Vim help file
+- `doc/vibing.txt`, `doc/vibing-commands.txt`, `doc/vibing-mappings.txt`, `doc/vibing-chat-file.txt` - Vim help files
 - `CLAUDE.md` - Architecture documentation (if needed)
 
 ## 🤝 Code Review

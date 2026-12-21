@@ -88,6 +88,7 @@ temp/
 # Test files
 *.txt
 !tree-sitter-vibing/test/corpus/*.txt
+!doc/*.txt
 final-*.md
 restart-*.md
 test-*.md

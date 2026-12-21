@@ -1201,7 +1201,7 @@ once.
 Three rules apply to whatever you put here:
 
 - **A chat's `env:` frontmatter wins**, so one chat can lower `BASH_MAX_OUTPUT_LENGTH` without
-  touching the rest. It is a list of `KEY=VALUE` lines — `doc/vibing.txt` → "CHAT FILE FORMAT".
+  touching the rest. It is a list of `KEY=VALUE` lines — `doc/vibing-chat-file.txt` → "CHAT FILE FORMAT".
 - **`CLAUDECODE` and `VIBING_*` are refused with a warning.** They carry the RPC port, the handle
   ID and the nested-invocation escape that the permission hook, the approval UI and the per-request
   diff baseline all ride on.

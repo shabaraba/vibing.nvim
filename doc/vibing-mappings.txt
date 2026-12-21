@@ -1,0 +1,281 @@
+*vibing-mappings.txt*  Keybindings of vibing.nvim
+
+==============================================================================
+MAPPINGS                                                     *vibing-mappings*
+
+In a chat buffer:~
+
+    <CR>        Send the message (normal mode). While the chat is
+                responding, open an input to reserve a message instead
+                (|vibing-reserved-messages|)
+    <C-c>       Cancel the current request
+    <C-a>       Add a file to the context
+    gd          Open the definition of the `/name` under the cursor, or show
+                the diff for the file path under the cursor
+    gf          Open the file path under the cursor
+    gx          Open the URL on the current line in a browser, or the image
+                or video path under the cursor in the default application
+    ]v          Next value for the frontmatter field under the cursor
+    [v          Previous value for the frontmatter field under the cursor
+    q           Close the chat window
+
+`gd`, `gf` and `gx` take a Markdown inline link from anywhere in its notation
+— the label, the brackets or the destination — so `gf` on the words of
+`[the config](handbook/configuration.md)` opens the file. `gx` takes the ones
+pointing at a URL, `gf` and `gd` the ones pointing at a path that exists,
+resolved against the chat's `working_dir`. A destination may name a line
+(`path.lua:42` or `path.lua#L42`), which `gf` jumps to; a `#section` anchor is
+dropped. Outside a link the three behave as they always did.
+
+Reserved messages~
+                                                    *vibing-reserved-messages*
+While a chat is responding, `<CR>` (or |:VibingReserve|) takes a message to
+send once the response finishes. Reserve as many as you like; when the turn
+ends they are joined with newlines, in the order you reserved them, and sent
+as one `## User` message. Each chat buffer keeps its own reservations, only in
+memory: closing Neovim or wiping the buffer drops them.
+
+They are not sent on their own in three cases:
+
+- The turn was cancelled or ended in an error. The joined text is written
+  into the unsent `## User` section instead, for you to edit and send.
+- A prompt (a tool approval or a question) is waiting in the unsent section.
+  The reservations wait until the turn that answers it finishes.
+- The unsent section already holds text you wrote. They wait until the turn
+  that sends it finishes.
+
+When a prompt is holding the turn open, `<CR>` answers the prompt as usual and
+does not reserve.
+
+Cycling a frontmatter value~
+
+`]v` and `[v` replace the value on the frontmatter line the cursor is on with
+the next or previous one the completion offers, wrapping at both ends. They
+apply to the fields completion offers a candidate list for — `agent`, `model`,
+`effort`, `process` and `permission_mode` — and do nothing anywhere else,
+including on a line outside the frontmatter that happens to look like one.
+The `model` candidates are the ones for this chat's `agent`, the same as in
+completion. A value that is not in the list (or a field with no value yet)
+goes to the first candidate with `]v` and the last with `[v`.
+
+`chat.frontmatter.cycle` narrows what a field cycles through, as a list in the
+order you want the values to appear. A field left out keeps every candidate:
+
+>lua
+    require("vibing").setup({
+      chat = {
+        frontmatter = {
+          cycle = { agent = { "claude", "codex" } },
+        },
+      },
+    })
+<
+
+Values completion does not offer are ignored, so a list naming a removed
+backend or profile still cycles through the rest. An empty list takes the
+field out of the cycle: `]v` and `[v` do nothing on it. Only the two keys are
+affected — completion still offers every candidate.
+
+Folded output~
+
+A chat window opens on the answer: rendered tool calls and reasoning start
+folded, collapsed to their first line, so `⏺ Bash(...)` and the first line of
+a `💭` block stay visible while their bodies do not. Tool calls that run one
+after another collapse together, as the one thing you are skipping past
+rather than as one fold each. Nothing else folds — not the frontmatter, not
+the `##` sections, not your own prose. These are ordinary Neovim folds, so
+`zo` opens one, `zc` closes it again and `zR` opens every fold in the window.
+See |fold-commands|.
+
+A turn's own output folds when the turn finishes, not while it streams. What
+you are skipping past is the finished run of calls, and folding each line as
+it arrives would collapse a run that is still growing.
+
+A tool call that rendered no result is one line long. Whether Neovim draws
+such a fold closed is 'foldminlines', counted in *screen* lines — so with
+`ui.wrap` on it closes as soon as the command is long enough to wrap, and
+stays open when it is short.
+
+Set `ui.fold.enabled = false` to turn this off. Which parts collapse is a
+Tree-sitter query, `queries/vibing/folds.scm`, overridable per user in
+`after/queries/vibing/folds.scm`. Folding is skipped entirely when the bundled
+parser was not built — see |vibing-troubleshooting|.
+
+Answering a tool approval~
+
+When a tool needs your approval the prompt is written into the chat as an
+ordinary unsent `## User` section: a header, what is being asked for, and four
+numbered option lines. Answer it by deleting every option line except the one
+you want (`dd`) and pressing `<CR>`.
+
+Each option line ends with an HTML comment naming the request it belongs to.
+One turn can raise several prompts at once — a CLI runs its tool calls in
+parallel — and every prompt draws the same four options, so the marker is what
+says which one you answered. Keep it on the line you leave behind. If what is
+left is ambiguous, the send is refused and nothing is spent: fix the lines and
+press `<CR>` again.
+
+On backends where the CLI has been measured to wait long enough, answering
+continues the turn that asked instead of starting a new one, and the rest of
+that turn's output is held until you answer — the prompt says so. Elsewhere
+the turn was stopped when the prompt appeared, and your answer starts a new
+one.
+
+An unanswered prompt does not wait forever. After
+`permissions.approval_wait_sec` (default 900) vibing.nvim denies that one tool
+call and says so in the chat. Only that call is refused; the turn carries on.
+
+The prompt itself stays, with its options, and you can still answer it — come
+back after an hour, or a day, and answering grants the permission and asks the
+agent to retry, exactly as it did before this waiting behaviour existed. What
+expiry takes away is only the ability to answer *the call that was in flight*.
+
+Codex's own sandbox approvals~
+
+Codex has a second approval channel of its own. vibing.nvim's own gate decides
+whether a tool may run at all; Codex's asks whether a call may leave Codex's
+sandbox, which is the only way to reach something the sandbox blocks. Turn it
+on with `ai.agents.codex.extensions.approval_policy = "on-request"`. Unset
+(the default) a
+one-shot call passes no override and your own Codex `config.toml` decides,
+while a duplex chat sends `never` — a request it cannot put in front of you is
+declined, so leaving the policy open there would refuse the call in silence.
+
+The prompt looks the same, with the options Codex itself offered plus
+`decline`, which refuses that one call and leaves the turn running. The
+options are not the usual four: they are Codex's words (`accept`, `cancel`,
+and an exec-policy amendment when Codex proposes one). Without an offered
+list, the prompt provides `accept`, `decline` and `cancel`.
+
+Answering one of these grants nothing in `permissions.allow` or
+`permissions.deny` — you approved Codex's sandbox, not vibing.nvim's
+permission list. A chat in `bypassPermissions` or `plan` ignores the setting,
+since those modes already say what they want. Changing the approval policy
+changes the duplex argv: the next turn replaces the resident process and
+resumes the same thread with the new configuration.
+
+Both prompts can appear for one command, one after the other: vibing.nvim's
+gate asks first, and only a call it allows gets as far as Codex's sandbox.
+
+Claude's own permission prompts~
+
+Claude Code also asks a human about some calls itself, whatever
+`permissions.allow` and its own settings say. The case you will meet is an
+edit to a file inside a plugin directory vibing.nvim loads with
+`--plugin-dir` — `.vibing/plugins/<name>/` or the bundled plugin — which
+Claude Code treats as a sensitive file. With nobody to ask, the CLI would
+refuse the edit; vibing.nvim instead names its own MCP tool as the CLI's
+`--permission-prompt-tool` and shows the question in the chat.
+
+The prompt offers `allow_once` and `deny_once` and continues the turn that
+asked. Like Codex's sandbox approvals it grants nothing in
+`permissions.allow`: the next such edit asks again. It expires after
+`permissions.approval_wait_sec` like every other prompt, and answering it
+afterwards asks the agent to retry. The channel is on only while the bundled
+plugin is loaded and its MCP server has been built (`./build.sh`).
+
+Answering a question~
+
+When the agent asks you to choose between approaches, the question and its
+options are written into the chat the same way, and you answer by editing the
+lines and pressing `<CR>`. Your text is what the agent receives, so you can
+write something other than one of the options.
+
+On backends where the CLI has been measured to wait long enough, your answer
+goes back to the turn that asked, and the rest of that turn's output appears
+after it. Elsewhere the turn was stopped when the question appeared, and your
+answer starts a new one.
+
+A question also stops waiting after `permissions.approval_wait_sec`, but what
+happens then is different from an approval: the turn ends. An approval that
+expires is a refusal, which the agent can act on; an unanswered question would
+leave it to guess at the choice it asked you about. The options are written
+back into a fresh input section, so answering later sends a new message — the
+same thing that happens on a backend without the measurement. If the same turn
+is also waiting on a tool approval, it keeps running so that your answer to
+that prompt is not thrown away.
+
+While a prompt is holding a turn open, `<CR>` on an empty input does nothing
+and neither does text that answers no prompt: the turn keeps running and what
+is on screen stays answerable. Ending the turn is `<C-c>` or `:VibingCancel`.
+
+Jumping to a slash command's definition~
+
+With the cursor on a `/name` you typed — a skill, or a command from
+`.claude/commands/` — `gd` opens the file it is defined in: that skill's
+`SKILL.md` or that command's `.md`. Project, user and plugin locations are all
+searched, in that order, and a plugin's skill is written the way it is typed,
+`<plugin>:<skill>`. Commands built into the CLI (`/code-review`) and
+vibing.nvim's own (`/model`, see |vibing-slash-commands|) are not files, so
+`gd` says there is nothing to open instead of jumping.
+
+Anything else under the cursor falls through to the diff below, so a file path
+in `### Modified Files` keeps its old meaning.
+
+`gd` opens a float with three panes: the turn's files on the left, with each
+one's icon and `+N -M`, and that file's before/after side by side in Neovim's
+own diff mode. Both sides are syntax highlighted, `]c` / `[c` move between
+changes, `zo` / `zc` open and close the folds over unchanged code, and
+`do` / `dp` are a per-hunk revert of what the agent did. The right pane is
+the real file, so editing there edits the file; `r` reverts the selected
+file, `R` the whole patch, and `<CR>` or `o` in the file list opens the real
+file in a normal window. The diff lives on the float's windows only, so
+closing it leaves no trace.
+
+`s` in the float switches between the side-by-side view and one unified diff
+spanning both panes; the file list stays either way. The side you pick is
+remembered until Neovim exits, and `diff.layout` (`"split"` / `"unified"`)
+sets which one a fresh Neovim starts on.
+
+The unified view shows the source itself, not the patch text: the `+` / `-`
+column moves into the gutter, beside the line's number in the file it belongs
+to, so the code is syntax highlighted and tinted the same way the side-by-side
+panes are. The patch file on disk is unchanged, so `r` / `R` and `git apply`
+still work off it.
+
+While the float is open, `diff.fill_char` (default `"╱"`) replaces the `-`
+Neovim otherwise fills deleted lines with, and `diff.highlights` (default
+`true`) colours the panes itself: background only, so syntax highlighting
+survives, with removed lines red and added ones green. Both are scoped to
+the float's own windows; your colourscheme is never written to. Set
+`diff.highlights = false` to use the colourscheme's own `DiffAdd` /
+`DiffChange` / `DiffText`, and to show the unified view as plain patch text.
+|vibing-config| has the rest.
+
+Below `### Modified Files` a turn saves `.vibing/diffs/*.diff` and writes a
+`Diff: <path>` line. `gd` anywhere in the section opens it; `gf` with the
+cursor on the path opens the diff file itself. Saved chats with `Patch:`
+lines and `.vibing/patches/*.patch` files still open, as do older hidden
+`<!-- patch: ... -->` comments. No migration is needed.
+
+When no patch exists for the turn at all, `gd` shows the diff against HEAD
+instead, which is not limited to that turn's changes — it says so when it
+does.
+
+`<CR>` asks before sending in two cases, and sends normally otherwise. While
+the project has a usage limit on record it offers to park the message until
+the reset (see |:VibingSchedule|). And when the chat has been idle past
+`chat.context.cache_ttl_sec` (default 55 minutes) *and* its last turn
+reported a context at or above `chat.context.warn_tokens`, the prompt cache
+has expired,
+so sending rewrites the whole conversation at cache-creation price: it offers
+to send anyway, to move the message into a new chat, or to cancel. Set
+`cache_ttl_sec = 0` to turn that off. Only a `<CR>` you typed is affected —
+scheduled sends, auto-resume and chat-to-chat delivery never prompt.
+
+Everything except `q` is configurable: >lua
+    require("vibing").setup({
+      keymaps = {
+        send = "<CR>",
+        cancel = "<C-c>",
+        add_context = "<C-a>",
+        open_diff = "gd",
+        open_file = "gf",
+        open_url = "gx",
+        cycle_enum_next = "]v",
+        cycle_enum_prev = "[v",
+      },
+    })
+<
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
