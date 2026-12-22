@@ -4,7 +4,7 @@
 
 # vibing.nvim
 
-**Claude・Codex・Copilot・Grok・Pi を Neovim のバッファに。エディタごと彼らに渡す**
+**Claude・Codex・Copilot・Grok・OpenCode・Command Code・Pi を Neovim のバッファに。エディタごと彼らに渡す**
 
 [![CI](https://github.com/shabaraba/vibing.nvim/actions/workflows/ci.yml/badge.svg)](https://github.com/shabaraba/vibing.nvim/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -35,7 +35,7 @@ MCP を通じて、AI に**実行中の Neovim への直接アクセス**を渡�
   問い合わせ(診断・定義・参照・シンボル)
 - 💬 **チャットは Markdown バッファ** — 自分のキーマップ・モーション・検索がそのまま効く。
   `.vibing/chat/` に保存され、再開でき、grep でき、バージョン管理できる
-- 🔀 **マルチバックエンド** — Claude・Codex・GitHub Copilot・Grok・Pi を全体またはチャット単位で切替
+- 🔀 **マルチバックエンド** — Claude・Codex・GitHub Copilot・Grok・OpenCode・Command Code・Pi を全体またはチャット単位で切替
 - 🧵 **並行チャット** — 何枚でも開ける。別のチャットがストリーミング中でも新しく始められる
 - 🪟 **マルチエージェント** — 1つのチャットが worker チャットを作って動かし、報告を集約する
 - 🌱 **git worktree ワークフロー** — 頼むだけで `.vibing/worktrees/<branch>/` に作業を隔離
@@ -130,6 +130,8 @@ https://github.com/user-attachments/assets/8182307e-83f6-428a-af11-1122b69f4483
 | Codex CLI                   | `npm install -g @openai/codex`(**0.140+**)                    |
 | GitHub Copilot CLI          | `npm install -g @github/copilot`(Node.js 22+ が必要)          |
 | Grok Build CLI              | [xAI のインストール手順](https://github.com/xai-org/grok-cli) |
+| OpenCode CLI                | [OpenCode のインストール手順](https://opencode.ai/docs/)      |
+| Command Code CLI            | [Command Code](https://commandcode.ai/)                       |
 | Pi コーディングエージェント | [Piの導入](https://pi.dev) (Node.js 22.19+)                   |
 
 <details>
@@ -495,11 +497,14 @@ graph TB
 - **Codex CLI**(`codex exec --json`)— OpenAI Codex バックエンド
 - **GitHub Copilot CLI**(`copilot -p --output-format json`)— GitHub Copilot バックエンド
 - **Grok Build CLI**(`grok --single --output-format streaming-json`)— xAI Grok バックエンド
+- **OpenCode CLI**(`opencode run --standalone --format json`、duplex は `opencode acp`)— OpenCode バックエンド
+- **Command Code CLI**(`commandcode -p --output-format json`、duplex は `commandcode acp`)— Command Code バックエンド
 - **Pi コーディングエージェント**(`pi --mode rpc`)— ベンダー CLI ではなくハーネスです。Pi 自身の
   設定で選択したプロバイダを使い、OpenAI 互換エンドポイント経由でローカルモデルも実行できます
 
-setup の `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"pi"` でグローバルに、チャットファイルの
-frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: grok` / `agent: pi` を書けば
+setup の `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"opencode"|"commandcode"|"pi"` でグローバルに、チャットファイルの
+frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: grok` /
+`agent: opencode` / `agent: commandcode` / `agent: pi` を書けば
 チャット単位で切り替えられます。`effort: low|medium|high|xhigh|max` は、選択したモデルがその
 レベルに対応している場合に Claude・Codex・Grok の推論量を制御します。新規チャットは
 `effort: default` になり、CLI へ override を渡さないため、effort 対応前と同じ CLI・モデル
@@ -609,7 +614,7 @@ vibing.nvim は Claude Code CLI と同等の機能を Neovim に統合したも�
 
 - 内部では同じ `claude` CLI を使用
 - MCP でエディタを制御(CLI はターミナルを、vibing は Neovim を制御)
-- Anthropic 以外のワークフロー向けに Codex / Copilot / Grok バックエンドも選択可能
+- Anthropic 以外のワークフロー向けに Codex / Copilot / Grok / OpenCode / Command Code / Pi バックエンドも選択可能
 
 「Neovim ユーザーのための Claude Code(または Codex、Copilot)」と考えてください。
 

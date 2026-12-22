@@ -388,6 +388,20 @@ and dialect from `hooks/transports.lua`; the five generators described below are
   so, because `can_use_tool.is_vibing_nvim_mcp_tool` matches the hyphenated spelling directly
   rather than going through `matchers.lua`.
 
+- **OpenCode takes its gate, MCP servers, skills and instructions through `OPENCODE_CONFIG_CONTENT`.**
+  `opencode_settings_generator.lua` writes a throwaway plugin under
+  `<cwd>/.vibing/opencode-plugin-<instance>/` whose `ctx.tool.hook("execute.before")` spawns the
+  shared hook script, and `opencode_config.lua` puts its directory, the plugin MCP servers, the
+  plugin `skills/` directories and an instruction file path into the inline config. The oneshot
+  `opencode run --standalone --format json` path carries the prompt in argv; duplex (`opencode acp`)
+  sends `session/prompt` and passes the same MCP servers in `session/new`. OpenCode's own
+  `session/request_permission` is answered by `opencode_native_approval.lua`: `allow_once` only when
+  the bridge was installed for this turn, otherwise `reject_once` or ACP `cancelled`. Lightweight
+  calls keep `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_DISABLE_CLAUDE_CODE=1` and deny-all
+  permissions without writing an instruction file or loading plugin skills. Measured on
+  `opencode v2.4.1`: the `instructions` and `skills` config arrays reach the model over both
+  transports; ACP `session/new` persists an empty session, so OpenCode declares no completion probe.
+
 - **Command Code's bridge is a generated mod, and the CLI runs in bypass underneath it.**
   Command Code reads Claude-shaped hooks from `.commandcode/settings.json` and
   `settings.local.json`, but it has **no `--settings` flag, no config-content environment and no

@@ -134,6 +134,16 @@ lightweight call registers none, so a title generation would have died silently 
 its own allowlist leaves it. Deleting the hook file instead was rejected: the cwd is shared with
 every concurrent chat, which still needs it.
 
+**OpenCode keeps project config and Claude compatibility off, and denies every tool.** A
+lightweight call sets `OPENCODE_DISABLE_PROJECT_CONFIG=1` and `OPENCODE_DISABLE_CLAUDE_CODE=1`, and
+writes an inline config whose only permission entry is deny-all. `opencode_config.apply` returns
+before writing an instruction file or adding plugin skills and MCP servers, so none of the chat
+configuration is created for a utility call. Measured with `opencode debug config --standalone` on
+v2.4.1: the user's own `~/.config/opencode/opencode.json` still merges as a lower layer under
+`OPENCODE_CONFIG_CONTENT`, so its document-level keys survive; deny-all permissions are what stop
+tool execution there. Replacing that layer with `OPENCODE_CONFIG_DIR` was rejected because it also
+drops the user's provider configuration on which the helper model depends.
+
 **Grok's remaining gap is the MCP tools, and only those.** `--tools` filters built-ins only —
 MCP tools are added on top regardless (the advertised count stays ~254 higher either way) and
 grok 0.2.101 has no per-run flag to disable MCP servers, so the builder can only deny their

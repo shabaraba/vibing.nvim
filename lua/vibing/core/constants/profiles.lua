@@ -45,8 +45,8 @@
 --- loaded into its history. So `/profile default` on a narrowed chat gains the tools, rules and
 --- skills immediately, which is the direction that is ever needed.
 ---
---- The `tools` / `setting_sources` / `context_files` fields are claude's; other backends ignore
---- them and honour `agent` / `model` / `effort` only.
+--- The `tools` / `setting_sources` fields are claude's; `context_files` is read by claude and
+--- opencode, and other backends ignore those fields and honour `agent` / `model` / `effort` only.
 --- @module vibing.core.constants.profiles
 local M = {}
 
