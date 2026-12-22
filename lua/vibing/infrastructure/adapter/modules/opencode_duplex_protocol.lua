@@ -2,6 +2,7 @@
 --- timers; this module is only the wire.
 --- @module vibing.infrastructure.adapter.modules.opencode_duplex_protocol
 
+local NativeApproval = require("vibing.infrastructure.adapter.modules.opencode_native_approval")
 local Process = require("vibing.infrastructure.adapter.modules.duplex_process")
 local TurnOutcome = require("vibing.infrastructure.adapter.modules.turn_outcome")
 
@@ -177,13 +178,15 @@ end
 --- @param params Vibing.DuplexRunParams
 --- @return boolean sent
 function M.send_prompt(record, prompt, params)
+  local hook_installed = params.hook_arg ~= nil
   if record._rpc and record._rpc.session_id then
+    record._rpc.hook_installed = hook_installed
     apply_options(record, params.opts, function()
       send_prompt_now(record, prompt)
     end)
     return true
   end
-  record._rpc = { seq = 0, pending = {} }
+  record._rpc = { seq = 0, pending = {}, hook_installed = hook_installed }
 
   -- Exactly the two fields this transport sends. A `clientInfo` block is **not** added: nothing
   -- measured it here, and a stubbed spec cannot see the difference, since the stub answers
@@ -238,31 +241,13 @@ function M.process_line(record, line)
   end
 
   if msg.id ~= nil then
-    -- A permission request needs `result.outcome`; the generic unsupported-method error carries no
-    -- decision, so the call would be left unresolved. This declines the call and never approves
-    -- one — approval belongs to the OpenCode plugin bridge, not to the transport.
-    if msg.method == "session/request_permission" then
-      local params = msg.params or {}
-      local reject
-      for _, option in ipairs(params.options or {}) do
-        if option.kind == "reject_once" then
-          reject = option.optionId
-          break
-        end
-      end
-      local outcome = reject and { outcome = "selected", optionId = reject } or { outcome = "cancelled" }
-      if not Process.write(record, { jsonrpc = "2.0", id = msg.id, result = { outcome = outcome } }) then
+    if NativeApproval.handles(msg.method) then
+      local answered, notice = NativeApproval.handle(record, msg)
+      if not answered then
         fail(record, "Could not answer an OpenCode permission request.")
-        return
+      elseif notice then
+        render(record, { method = "vibing/requestDenied", params = { message = notice } })
       end
-      render(record, {
-        method = "vibing/requestDenied",
-        params = {
-          message = "OpenCode asked for permission to run "
-            .. ((params.toolCall or {}).title or "a tool call")
-            .. "; vibing.nvim refused it in duplex mode.",
-        },
-      })
       return
     end
     if

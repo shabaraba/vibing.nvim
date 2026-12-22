@@ -88,6 +88,7 @@ end
 
 --- @class Vibing.OpenCodeMcpResolution
 --- @field servers table[] the `mcpServers` list `session/new` takes
+--- @field self_server string|nil registered name of the **bundled** server, nil when it is not
 
 --- Every server the loaded plugins declare, in plugin-directory order.
 ---
@@ -105,18 +106,22 @@ function M.resolve(params)
     return { servers = {} }
   end
 
-  local seen, names, out = {}, {}, {}
+  local self_dir = PluginDirs.self_plugin_dir()
+  local seen, names, out, self_server = {}, {}, {}, nil
   for _, dir in ipairs(PluginDirs.resolve(params.opts and params.opts.cwd, params.config)) do
     for _, server in ipairs(PluginContents.mcp_servers(dir)) do
       if not seen[server.name] then
         seen[server.name] = true
         table.insert(names, server.name)
         table.insert(out, spec(server, params.env))
+        if dir == self_dir and not self_server then
+          self_server = server.name
+        end
       end
     end
   end
   ToolVocabulary.set_mcp_servers(names)
-  return { servers = out }
+  return { servers = out, self_server = self_server }
 end
 
 return M

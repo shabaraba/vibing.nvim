@@ -5,8 +5,7 @@ local Notify = require("vibing.core.utils.notify")
 local PluginDirs = require("vibing.infrastructure.plugins.plugin_dirs")
 local PluginContents = require("vibing.infrastructure.plugins.plugin_contents")
 local SettingsGenerator = require("vibing.infrastructure.hooks.settings_generator")
-local AskUserQuestionInstructions = require("vibing.infrastructure.adapter.modules.ask_user_question_instructions")
-local BackgroundJobInstructions = require("vibing.infrastructure.adapter.modules.background_job_instructions")
+local Instructions = require("vibing.infrastructure.adapter.modules.opencode_instructions")
 local ToolVocabulary = require("vibing.infrastructure.adapter.modules.opencode_tool_vocabulary")
 local InstanceKey = require("vibing.infrastructure.rpc.instance_key")
 local WaitBudget = require("vibing.infrastructure.hooks.wait_budget")
@@ -18,6 +17,23 @@ local function expand_root(value, root)
     return value
   end
   return (value:gsub("%${CLAUDE_PLUGIN_ROOT}", root))
+end
+
+local function add_skill_dir(cfg, dir)
+  if vim.fn.isdirectory(dir) ~= 1 then
+    return
+  end
+  if type(cfg.skills) ~= "table" then
+    cfg.skills = {}
+  end
+  local container = cfg.skills
+  if #container == 0 and next(container) ~= nil then
+    container.paths = type(container.paths) == "table" and container.paths or {}
+    container = container.paths
+  end
+  if not vim.tbl_contains(container, dir) then
+    table.insert(container, dir)
+  end
 end
 
 local function convert_server(server, plugin_dir, process_env)
@@ -63,6 +79,7 @@ function M.apply(env, opts, config)
 
   if lightweight then
     env.OPENCODE_DISABLE_PROJECT_CONFIG = "1"
+    env.OPENCODE_DISABLE_CLAUDE_CODE = "1"
     local cfg = { permissions = { { action = "*", resource = "*", effect = "deny" } } }
     env.OPENCODE_CONFIG_CONTENT = vim.json.encode(cfg)
     return
@@ -110,21 +127,19 @@ function M.apply(env, opts, config)
     table.insert(cfg.plugins, plugin_dir)
   end
 
-  -- MCP servers from plugin dirs (non-lightweight). The bundled plugin's presence also decides
-  -- whether the instruction file may name `nvim_job_start`: naming a tool the model cannot call
-  -- is the failure `handbook/ADAPTER_DEVELOPMENT.md` forbids.
   local seen = {}
   local names = {}
   local self_dir = PluginDirs.self_plugin_dir()
-  local tool = false
+  local self_server = nil
   for _, entry in ipairs(PluginDirs.resolve_entries(opts.cwd, config)) do
+    add_skill_dir(cfg, entry.path .. "/skills")
     for _, server in ipairs(PluginContents.mcp_servers(entry.path)) do
       if not seen[server.name] then
         seen[server.name] = true
         table.insert(names, server.name)
         cfg.mcp.servers[server.name] = convert_server(server, entry.path, env)
-        if entry.path == self_dir then
-          tool = true
+        if entry.path == self_dir and not self_server then
+          self_server = server.name
         end
       end
     end
@@ -151,18 +166,16 @@ function M.apply(env, opts, config)
     table.insert(cfg.permissions, { action = "execute", resource = "*", effect = "deny" })
   end
 
-  -- Generate the instruction file: the question-block protocol every backend gets, plus the
-  -- background-process policy.
-  local instructions = {}
-  vim.list_extend(instructions, AskUserQuestionInstructions.lines(tool))
-  vim.list_extend(instructions, BackgroundJobInstructions.lines(tool))
-  local vibing_dir = (opts.cwd or vim.fn.getcwd()) .. "/.vibing"
+  local instructions = Instructions.lines(opts, config, self_server)
+  local project_dir = (opts.cwd and opts.cwd ~= "") and opts.cwd or vim.fn.getcwd()
+  local vibing_dir = project_dir .. "/.vibing"
   local instr_path = vibing_dir .. "/" .. InstanceKey.name("opencode-instructions-", ".md")
   local Fs = require("vibing.core.utils.fs")
   Fs.ensure_dir(vibing_dir)
+  InstanceKey.sweep(vibing_dir, "opencode-instructions-", ".md", os.remove)
   local f = io.open(instr_path, "w")
   if f then
-    f:write(table.concat(instructions, "\n") .. "\n")
+    f:write(#instructions > 0 and (table.concat(instructions, "\n") .. "\n") or "")
     f:close()
   else
     Notify.warn_once("opencode_instructions_write", "Could not write OpenCode instruction file: " .. instr_path)

@@ -101,9 +101,25 @@ describe("skills provider sources", function()
   it("lists plugin skills only where the backend receives them", function()
     assert.is_true(Skills._sources_for("codex").plugin_skills)
     assert.is_true(Skills._sources_for("commandcode").plugin_skills)
+    assert.is_true(Skills._sources_for("opencode").plugin_skills)
     -- Claude's probe already reports its namespaced copies, so scanning them here would list the
     -- same skill twice under two names.
     assert.is_nil(Skills._sources_for("claude").plugin_skills)
+  end)
+
+  it("declares the OpenCode skill roots without a probe", function()
+    local sources = Skills._sources_for("opencode")
+    local paths = {}
+    for _, dir in ipairs(sources.dirs) do
+      paths[dir.path] = dir.source
+    end
+    assert.is_nil(sources.probe)
+    assert.equals("project", paths[".opencode/skills"])
+    assert.equals("project", paths[".claude/skills"])
+    assert.equals("project", paths[".agents/skills"])
+    assert.equals("user", paths["~/.config/opencode/skills"])
+    assert.equals("user", paths["~/.claude/skills"])
+    assert.equals("user", paths["~/.agents/skills"])
   end)
 
   it("contributes nothing for a backend that declares no sources", function()

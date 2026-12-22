@@ -11,6 +11,18 @@ local M = {
   process = "duplex",
   duplex = require("vibing.infrastructure.adapter.modules.opencode_duplex_protocol"),
 
+  skill_sources = {
+    dirs = {
+      { path = ".opencode/skills", source = "project" },
+      { path = ".claude/skills", source = "project" },
+      { path = ".agents/skills", source = "project" },
+      { path = "~/.config/opencode/skills", source = "user" },
+      { path = "~/.claude/skills", source = "user" },
+      { path = "~/.agents/skills", source = "user" },
+    },
+    plugin_skills = true,
+  },
+
   features = {
     streaming = true,
     tools = true,
