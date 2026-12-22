@@ -113,6 +113,38 @@
   defaults to `true`: it spends no tokens, and a warning about a change you cannot otherwise see is
   useless if it is off until you ask for it. Set it to `false` to stop the warning and its probe.
 
+## 7.0.0 (2026-12-22)
+
+## What's Changed
+* feat(integrations): show chat status marks in the pile.nvim sidebar by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/969
+* fix(rpc): keep another Neovim from deleting or overwriting a running instance's comm dir by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/983
+* feat(integrations): group a worktree chat and its files in pile by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/982
+* feat(mcp): expose pile groups and window colors through MCP tools by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/981
+* fix(integrations): make pile status marks distinguishable and mark idle chats by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/978
+* feat(integrations): open a turn's modified files as a pile group by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/979
+* feat(integrations): add buffers selected in the pile sidebar to the chat context by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/980
+* feat(permissions): add trust_background_jobs to skip the Bash prompt for nvim_job_start by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/985
+* feat(pi): bring claude-level tools and harness to the Pi backend by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/988
+* fix(build): prefer pnpm over npm when installing dependencies by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/987
+* fix(chat): refuse to send when the chat's frontmatter cannot be read by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/989
+* feat(completion): offer Pi's skills in the slash menu as /skill:<name> by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/990
+* feat(skills): make vibing-chat-recall resume the work in progress by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/991
+* feat(pi): stop looping runs and compact Pi sessions at the configured threshold by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/992
+* feat(pi): add ai.agents.pi.extensions.agent_dir and refuse Pi older than 1.2.0 by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/993
+* fix(pi): harden the permission gate against other Pi extensions by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/994
+* feat(pi)!: leave web, todo, subagent, compaction and tool activation to Pi and pi-vibing-tools by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/995
+* fix(ui): rotate gradient colours instead of re-creating line marks by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/998
+* chore(deps-dev): bump prettier from 3.10.1 to 3.10.2 in the minor-and-patch group by @dependabot[bot] in https://github.com/shabaraba/vibing.nvim/pull/986
+* fix(pi): do not count tool-calling messages as blank output in the loop guard by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/999
+* fix(chat): keep the session when the provider rejects one request by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1000
+* feat(opencode): align instructions, skills and approvals with other backends by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1004
+* docs: split doc/vibing.txt into per-topic help files by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1003
+* chore(deps-dev): bump the minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/shabaraba/vibing.nvim/pull/1001
+* chore(deps-dev): bump @types/node from 26.6.11 to 26.6.12 in /agent-plugin/mcp-server in the minor-and-patch group by @dependabot[bot] in https://github.com/shabaraba/vibing.nvim/pull/1002
+
+
+**Full Changelog**: https://github.com/shabaraba/vibing.nvim/compare/v6.2.0...v7.0.0
+
 ## 6.2.0 (2026-12-04)
 
 ## What's Changed
