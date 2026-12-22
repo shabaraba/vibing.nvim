@@ -503,7 +503,8 @@ graph TB
   設定で選択したプロバイダを使い、OpenAI 互換エンドポイント経由でローカルモデルも実行できます
 
 setup の `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"opencode"|"commandcode"|"pi"` でグローバルに、チャットファイルの
-frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: grok` / `agent: opencode` / `agent: commandcode` / `agent: pi` を書けば
+frontmatter に `agent: claude` / `agent: codex` / `agent: copilot` / `agent: grok` /
+`agent: opencode` / `agent: commandcode` / `agent: pi` を書けば
 チャット単位で切り替えられます。`effort: low|medium|high|xhigh|max` は、選択したモデルがその
 レベルに対応している場合に Claude・Codex・Grok の推論量を制御します。新規チャットは
 `effort: default` になり、CLI へ override を渡さないため、effort 対応前と同じ CLI・モデル

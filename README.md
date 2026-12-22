@@ -529,8 +529,9 @@ graph TB
   selected in Pi's own configuration, including local models served through OpenAI-compatible
   endpoints
 
-Switch globally with `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"opencode"|"commandcode"|"pi"` in setup, or per-chat by adding
-`agent: claude`, `agent: codex`, `agent: copilot`, `agent: grok`, `agent: opencode`,
+Switch globally with
+`ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"opencode"|"commandcode"|"pi"` in setup, or
+per-chat by adding `agent: claude`, `agent: codex`, `agent: copilot`, `agent: grok`, `agent: opencode`,
 `agent: commandcode` or `agent: pi` to a chat file's YAML
 frontmatter. `effort: low|medium|high|xhigh|max` controls reasoning for Claude, Codex and Grok when
 the selected model supports that level. New chats use `effort: default`, which passes no override
