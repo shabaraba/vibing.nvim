@@ -1126,6 +1126,19 @@ codex                                                          *vibing-codex*
     Runs the Codex CLI (`codex exec --json`).
     Requires: the `codex` CLI.
 
+opencode                                                    *vibing-opencode*
+    Runs `opencode run --standalone --format json` for one-shot turns.
+    `ai.agents.opencode.process = "duplex"` (or `process: duplex` in a
+    chat's frontmatter) instead runs `opencode acp`, a resident Agent Client
+    Protocol process reused across turns.
+    Requires: the `opencode` CLI.
+    Configuration travels in `OPENCODE_CONFIG_CONTENT`: vibing.nvim's
+    permission bridge (`ctx.tool.hook("execute.before")`), its MCP server,
+    bundled plugin skills, and an instruction file written under
+    `.vibing/opencode-instructions-<instance>.md`. OpenCode's own
+    `session/request_permission` is answered with its single-use option only
+    when that bridge was installed for the turn.
+
 commandcode                                               *vibing-commandcode*
     Runs the Command Code CLI in non-interactive `-p --output-format json`
     mode. `ai.agents.commandcode.process = "duplex"` (or `process: duplex` in

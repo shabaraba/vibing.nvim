@@ -4,7 +4,7 @@
 
 # vibing.nvim
 
-**Claude, Codex, Copilot, Grok and Pi as a Neovim buffer — with the editor handed back to them**
+**Claude, Codex, Copilot, Grok, OpenCode, Command Code and Pi as a Neovim buffer — with the editor handed back to them**
 
 [![CI](https://github.com/shabaraba/vibing.nvim/actions/workflows/ci.yml/badge.svg)](https://github.com/shabaraba/vibing.nvim/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -35,7 +35,7 @@ your running Neovim** through CLI backends and MCP.
   your live LSP (diagnostics, definitions, references, symbols)
 - 💬 **The chat is a Markdown buffer** — your keymaps, your motions, your search; saved under
   `.vibing/chat/`, resumable, greppable, version-controllable
-- 🔀 **Multi-backend** — Claude, Codex, GitHub Copilot, Grok or Pi, switched globally or per chat
+- 🔀 **Multi-backend** — Claude, Codex, GitHub Copilot, Grok, OpenCode, Command Code or Pi, switched globally or per chat
 - 🧵 **Concurrent chats** — open as many as you like; start one while another is still streaming
 - 🪟 **Multi-agent orchestration** — one chat creates and drives worker chats, then aggregates
   what they report back
@@ -131,6 +131,8 @@ https://github.com/user-attachments/assets/8182307e-83f6-428a-af11-1122b69f4483
 | Codex CLI          | `npm install -g @openai/codex` (**0.140+**)               |
 | GitHub Copilot CLI | `npm install -g @github/copilot` (needs Node.js 22+)      |
 | Grok Build CLI     | [xAI's install docs](https://github.com/xai-org/grok-cli) |
+| OpenCode CLI       | [OpenCode install docs](https://opencode.ai/docs/)        |
+| Command Code CLI   | [Command Code](https://commandcode.ai/)                   |
 | Pi coding agent    | [Pi installer](https://pi.dev) (Node.js 22.19+)           |
 
 <details>
@@ -519,12 +521,17 @@ graph TB
 - **Codex CLI** (`codex exec --json`) — OpenAI Codex backend
 - **GitHub Copilot CLI** (`copilot -p --output-format json`) — GitHub Copilot backend
 - **Grok Build CLI** (`grok --single --output-format streaming-json`) — xAI Grok backend
+- **OpenCode CLI** (`opencode run --standalone --format json`, or `opencode acp` for duplex) —
+  OpenCode backend
+- **Command Code CLI** (`commandcode -p --output-format json`, or `commandcode acp` for duplex) —
+  Command Code backend
 - **Pi coding agent** (`pi --mode rpc`) — a harness rather than a vendor CLI; it uses the provider
   selected in Pi's own configuration, including local models served through OpenAI-compatible
   endpoints
 
-Switch globally with `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"pi"` in setup, or per-chat by adding
-`agent: claude`, `agent: codex`, `agent: copilot`, `agent: grok` or `agent: pi` to a chat file's YAML
+Switch globally with `ai.chat.agent = "claude"|"codex"|"copilot"|"grok"|"opencode"|"commandcode"|"pi"` in setup, or per-chat by adding
+`agent: claude`, `agent: codex`, `agent: copilot`, `agent: grok`, `agent: opencode`,
+`agent: commandcode` or `agent: pi` to a chat file's YAML
 frontmatter. `effort: low|medium|high|xhigh|max` controls reasoning for Claude, Codex and Grok when
 the selected model supports that level. New chats use `effort: default`, which passes no override
 and therefore preserves the same CLI/model default used before effort was configurable. Omitting
@@ -632,7 +639,7 @@ vibing.nvim provides similar capabilities to Claude Code CLI but integrated into
 
 - Same `claude` CLI underneath
 - MCP for editor control (the CLI controls a terminal, vibing controls Neovim)
-- Additional Codex, Copilot and Grok backends for non-Anthropic workflows
+- Additional Codex, Copilot, Grok, OpenCode, Command Code and Pi backends for non-Anthropic workflows
 
 Think of it as "Claude Code (or Codex, or Copilot) for Neovim users."
 
