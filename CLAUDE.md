@@ -73,8 +73,9 @@ If you add a paragraph to `.claude/rules/` explaining _why_, it is in the wrong 
 | `github-flow-for-claude-on-web` | Any GitHub operation from the web container         |
 | `remote-screenshot`             | Showing a UI change from the web container          |
 
-User-facing command, slash command and keybinding documentation is `doc/vibing.txt` — the one
-place, kept honest by `pnpm run check:doc`. Do not restate it in `.claude/rules/`.
+User-facing command, slash command and keybinding documentation is `doc/vibing.txt` and its
+siblings `doc/vibing-commands.txt`, `doc/vibing-mappings.txt` and `doc/vibing-chat-file.txt` — the
+one place, kept honest by `pnpm run check:doc`. Do not restate it in `.claude/rules/`.
 
 ## Repository Layout
 

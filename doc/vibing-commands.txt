@@ -1,0 +1,389 @@
+*vibing-commands.txt*  Commands and slash commands of vibing.nvim
+
+==============================================================================
+COMMANDS                                                     *vibing-commands*
+
+                                                                *:VibingChat*
+:VibingChat [{position}|{file}]
+    Create a new chat. {position} is one of `current` (replace the current
+    window), `right`, `left`, `top`, `bottom` (splits sized by
+    `ui.window.width`/`height`) or `back` (buffer only, no window).
+    Passing a path opens that saved chat file instead of creating one.
+
+                                                          *:VibingToggleChat*
+:VibingToggleChat
+    Toggle the chat window without ending the conversation.
+
+                                                            *:VibingChatFork*
+:VibingChatFork [{position}]
+    Branch a new chat off the current one. The fork inherits the source
+    session and diverges from its first message onward.
+
+                                                         *:VibingChatHandoff*
+:VibingChatHandoff [{position}]
+    Summarise the current chat (as |:VibingSummarize| does, leaving the
+    `## summary` in this buffer too) and open a new chat whose first, still
+    unsent User message carries that summary. Type the next instruction under
+    it and send. The new chat starts a fresh session with the source's model,
+    effort, permissions, working directory and language, and records where it
+    came from in `continued_from`.
+
+    When the buffer already holds a `## summary` section, it is reused and no
+    summary is generated — that generation is a request that reads the whole
+    conversation, which is the cost the handoff exists to shed. Run
+    |:VibingSummarize| first if the existing summary is out of date; it
+    overwrites the same section.
+
+    This is the cheap way to continue a long conversation: the new chat
+    starts from the fixed floor (system prompt, tools, `CLAUDE.md`) plus a
+    few thousand tokens of summary, instead of re-reading the whole history
+    on every request. Prefer it over `/compact` once the prompt cache has
+    gone cold. Refused while a response is streaming.
+
+                                                        *:VibingSubagentChat*
+:VibingSubagentChat [{position}]
+    Continue a subagent this chat started, in its own buffer. The new chat
+    shares the parent's session permanently rather than forking it: a
+    subagent's transcript lives under the parent session's directory, and
+    forking makes the CLI lose it. Because two buffers then resume one
+    session, a send is refused while the other one is streaming.
+
+                                                    *:VibingChatJumpNextUser*
+:[count]VibingChatJumpNextUser
+                                                    *:VibingChatJumpPrevUser*
+:[count]VibingChatJumpPrevUser
+    Move the cursor to the next or previous User section of the chat buffer.
+    A [count] larger than the number of sections left in that direction
+    lands on the last one rather than refusing to move. When there is no
+    section left at all, the command reports it and the cursor stays put.
+    The starting position is pushed onto the jumplist, so `<C-o>` comes
+    back.
+
+    Neither ships with a mapping. To bind them as `]`/`[` motions, forward
+    the count explicitly — the command cannot read `v:count` itself, since
+    on the command line that variable still holds the count of the last
+    Normal-mode command: >lua
+        vim.keymap.set("n", "]u", function()
+          vim.cmd(vim.v.count1 .. "VibingChatJumpNextUser")
+        end, { desc = "Next User section" })
+<
+                                                       *:VibingSlashCommands*
+:VibingSlashCommands
+    Open the slash-command picker for the current chat.
+
+                                                        *:VibingSetFileTitle*
+:VibingSetFileTitle [--linked]
+    Generate a title from the conversation and rename the chat file. When the
+    buffer already holds a `## summary` section written by |:VibingSummarize|,
+    that summary is used as the input instead of a conversation excerpt, which
+    keeps long chats from being titled after their last step. Refused while a
+    response is streaming.
+
+    With `--linked`, do the same to every chat linked to this one — see
+    |vibing-linked-chats| below.
+
+                                                           *:VibingSummarize*
+:VibingSummarize [--with-title] [--linked]
+    Summarise the conversation so far and insert it into the buffer. Refused
+    while a response is streaming.
+
+    With `--with-title`, run |:VibingSetFileTitle| once the summary is in the
+    buffer, so the title is generated from the summary rather than from a
+    conversation excerpt. The title step is skipped when summarising failed:
+    it would otherwise fall back to the excerpt and spend a second request
+    the user did not ask for. Run |:VibingSetFileTitle| by hand for that.
+
+    With `--linked`, do the same to every chat linked to this one — see
+    |vibing-linked-chats| below. The two flags combine: `--with-title
+    --linked` summarises and renames this chat and every linked one.
+
+                                                        *vibing-linked-chats*
+    `--linked` walks the `forked_from`, `continued_from`, `orchestrated` and
+    `orchestrated_by` frontmatter links and applies the same command to every
+    chat it reaches. The walk is transitive (an orchestrator reaches its
+    workers' workers) and ignores link direction: the chat save directory is
+    scanned so that a chat which was forked *from* this one is reached too,
+    even though only the fork records the relationship.
+
+    Every linked chat is processed, whether or not it has been renamed
+    already; a linked chat that already has a title gets a fresh one. Chats
+    are handled one at a time, not in parallel — each one spends a request.
+    A chat that is closed is opened in the background to be processed; one
+    that is streaming a response is refused, as it would be on its own. A
+    failure on one chat does not stop the rest.
+
+    Because the run is sequential, it takes about as long as the number of
+    chats it covers. A progress window appears at the bottom right for the
+    duration of the run, listing every target as a tree rooted at this chat,
+    with the count in its border: >
+
+        ╭ Linked Chats 2/5 ─────────────────────╮
+        │ ✓ chat-20260916-auth-refactor.md      │
+        │ ✗ ├─ worker-token-cache.md            │
+        │ ⠹ ├─ worker-session-store.md          │
+        │   │  └─ grand-worker-migrations.md    │
+        │   └─ fork-of-auth-refactor.md         │
+        ╰───────────────────────────────────────╯
+<
+    Chats are processed top to bottom, so the markers fill downwards: `✓`
+    done, `✗` failed, a spinner for the one in flight, blank for pending.
+    This chat is the root and is always processed first. The tree is the
+    spanning tree of the walk, so a chat sits under whichever chat the walk
+    reached it from, not necessarily under its orchestrator.
+
+    A renamed chat's line changes to its new name in place, so the tree ends
+    the run showing the names the files now have. The per-chat `Renamed to:`
+    message is suppressed for exactly the chats the window is naming; a plain
+    |:VibingSetFileTitle|, or a `--linked` run that found nothing to link to
+    and so opened no window, still prints it.
+
+    The window never takes focus, and it closes itself shortly after the run
+    finishes. Closing it by hand dismisses it for the rest of the run. When
+    the tree is taller than the window, it scrolls to keep the running chat
+    in view.
+
+    The tally of updated and failed chats is also written to |:messages|,
+    along with a warning line for each chat that failed, since the progress
+    window does not stay around to be re-read.
+
+                                                         *:VibingDeleteChats*
+:VibingDeleteChats [--unrenamed]
+    Pick chat files to delete. With `--unrenamed`, delete every chat that
+    still has its generated filename.
+
+                                                         *:VibingChatSearch*
+:VibingChatSearch [{query}]
+    Find past chats about {query} and open the ones you pick. With no
+    argument, prompts for the query.
+
+    With `chat.storage.location = "project"` (the default) it searches
+    `.vibing/chat/` at the root of the git repository, or the one in the
+    current directory when the root has none. With `"user"` or `"custom"`
+    it searches the directory chats are saved to. When the directory does
+    not exist it says so and starts no search.
+
+    The search runs in the background in three steps, with no chat buffer
+    and no chat file. First `ai.helpers.model` turns the query into search
+    terms, including rephrasings and the technical names a chat would use.
+    Then `rg` (required) searches the chat files for those terms and keeps
+    the best-matching chats. Last, the model reads short excerpts of those
+    chats and keeps the ones actually about the query. Given a GitHub PR or
+    issue number or URL, the title is looked up with `gh` first. The model
+    is given no tools in either step. The current step is shown in a small
+    float while it works.
+
+    Each match is listed with how it relates to the query (for example,
+    handled it directly or followed up on it), its date and a one or two line
+    summary. With telescope.nvim the list is on the left, the wrapped summary
+    on the upper right and the chat preview on the lower right. `<Tab>`
+    selects several and `<CR>` opens them: the first is displayed, the rest
+    are loaded as chat buffers you can reach with |:bnext|. Without telescope
+    it falls back to |vim.ui.select()|, one chat at a time.
+
+                                                      *:VibingSessionSearch*
+:VibingSessionSearch [{query}]
+    Find past Claude and Codex CLI sessions about {query}, including ones
+    started outside vibing.nvim, and continue the one you pick. With no
+    argument, prompts for the query.
+
+    It runs like |:VibingChatSearch|, but the agent reads the CLI's own JSONL
+    logs with the MCP tools `nvim_session_search` and `nvim_session_read`
+    (see "External Claude/Codex conversations" under |vibing-chat-file|), and
+    may use nothing else.
+
+    Each match is listed with how it relates to the query, its last update,
+    its CLI and a short title; the preview shows the summary, the session ID
+    and its working directory.
+    `<CR>`    Resume it: a new chat with its `session_id`, `agent` and
+            `working_dir`. Only for a session of the CLI new chats here run
+            on, started inside this repository; otherwise it says why.
+    `<C-h>`   Hand it off: a new chat with a request to read that session and
+            continue its work drafted in the input section. Works across
+            CLIs and repositories.
+    Without telescope, |vim.ui.select()| picks the session and then asks
+    which of the two.
+
+                                                             *:VibingContext*
+:[range]VibingContext [{path}]
+    Add a file to the context. With no argument, uses the current buffer — or
+    the file under the cursor in an oil.nvim buffer. Accepts a range to add
+    only the selected lines.
+
+                                                   *:VibingPileModifiedFiles*
+:VibingPileModifiedFiles
+    In a chat buffer, open the files a turn modified as a pile.nvim group
+    (a named tab), in the order of the turn's patch. The turn is the one
+    under the cursor. When it has no patch, the last turn in the chat is
+    used and the message says so. Files the turn deleted are left out.
+    The group is `vibing: <chat file name>` and is not focused. If another
+    chat already uses that name, this one gets `... [<directory>]`, then
+    `... [<path hash>]`. Running it again in the same chat replaces the
+    group's contents instead of opening another tab. Nothing is created
+    unless you run it.
+
+    It does nothing, and says why, when `integrations.pile.enabled` is
+    false, when pile.nvim is missing, or when its version lacks the group
+    functions.
+
+                                                        *:VibingClearContext*
+:VibingClearContext
+    Clear every context entry.
+
+                                                              *:VibingCancel*
+:VibingCancel
+    Cancel the request in flight.
+
+    Resident CLI turns also recover automatically after 600 seconds without
+    CLI activity, once a first response has arrived. Running tools and pending
+    approvals hold this timer, and it starts over once they finish. Recovery
+    stops the CLI and writes an error.
+    It keeps the conversation ID and does not resend the interrupted request.
+    Review any changes before sending a message to continue. Configure with
+    automation.stall.timeout_sec (0 disables this recovery). This applies to
+    process = "duplex" only; it does not impose a tool execution timeout.
+
+                                                             *:VibingReserve*
+:VibingReserve [{text}]
+    Reserve {text} for this chat, to be sent when its current response
+    finishes. With no argument, asks for the text. Applies to the current
+    chat buffer only. See |vibing-reserved-messages|.
+
+                                                        *:VibingReservations*
+:VibingReservations
+    List the messages reserved for this chat, in the order they will be
+    joined.
+
+                                                  *:VibingCancelReservations*
+:VibingCancelReservations
+    Drop every message reserved for this chat without sending it.
+
+                                                    *:VibingOrchestrationTree*
+:VibingOrchestrationTree [{path}]
+    Draw the orchestration tree this chat belongs to, read from the
+    `orchestrated` / `orchestrated_by` frontmatter, with each chat's status
+    (`responding`, `idle`, `waiting_approval`, `asked_question`, `error`, or
+    `not open`). Always drawn from the root of the tree, with `←` marking
+    the chat it was run from. With no argument, uses the current chat.
+
+                                                           *:VibingCancelTree*
+:VibingCancelTree [{path}]
+    Cancel the running turn of this chat and of every chat below it in the
+    tree — a worker created with no window cannot be reached with
+    |:VibingCancel| otherwise. Chats above it are left alone. Queued
+    deliveries for the subtree are dropped first, so cancelling does not
+    immediately restart a chat with a message waiting for it.
+
+                                                             *:VibingSchedule*
+:VibingSchedule [{when}]
+    Schedule this chat's unsent message to send later instead of now.
+    {when} accepts relative offsets (`90s`, `30m`, `2h`, `1h30m`), a clock
+    time (`18:30`, rolled to tomorrow if already past today) or an
+    absolute timestamp (`2026-08-14T07:05` or `2026-08-14 07:05`). With no
+    argument, uses the project's recorded usage limit reset time, and
+    errors if none is on record.
+
+                                                              *:VibingCompact*
+:VibingCompact [{focus}]
+    Run one `/compact` turn on this chat now, replacing the conversation
+    with a summary so later turns re-read less. {focus} is passed through
+    as `/compact {focus}` and says what the summary should keep, e.g.
+    `:VibingCompact the open tasks and the files changed so far`.
+
+    Claude backend only — `/compact` is the CLI's own command. Refuses
+    while an unsent message is waiting, since this command means exactly
+    one turn. `chat.context.compaction` in |vibing-configuration|
+    also configures Codex's native automatic compaction; that does not
+    make this manual command available there. Pi uses Pi's own
+    `compaction` setting instead.
+
+                                                       *:VibingPendingResumes*
+:VibingPendingResumes
+    List chats parked until a usage limit resets or a scheduled send fires.
+
+                                                        *:VibingCancelResume*
+:VibingCancelResume [all]
+    Cancel this chat's pending auto-resume or scheduled send, or every one
+    with `all`. Also clears the project's recorded usage limit for this
+    chat's backend (`all` clears it whichever backend it belongs to), so
+    a follow-up `<CR>` actually sends instead of being parked again.
+
+Scheduled requests:~
+    A rejected turn, a `<CR>` sent while the project's recorded usage
+    limit is still active, and an explicit |:VibingSchedule| all park the
+    same way: the message stays in the chat's own unsent `## User`
+    section rather than being copied elsewhere, so it is still visible
+    and editable while parked, and deleting it cancels the send.
+
+                                                      *:VibingReloadCommands*
+:VibingReloadCommands
+    Reload custom slash commands and completion candidates.
+
+                                                        *:VibingCreatePlugin*
+:VibingCreatePlugin [{name}]
+    Create a project-local Claude Code plugin in `.vibing/plugins/{name}/`
+    and open its example skill. Prompts for the name when given none. The
+    plugin applies to this project only and takes effect immediately.
+
+                                                *:VibingCopyUnsentUserHeader*
+:VibingCopyUnsentUserHeader
+    Copy `## User <!-- unsent -->` to the clipboard.
+
+                                                    *:VibingClearAnnotations*
+:VibingClearAnnotations
+    Remove the inline review notes the agent left with `nvim_annotate` from
+    every buffer. The notes are virtual text only — no file is modified, and
+    unloading a buffer clears its own notes anyway.
+
+                                                        *:VibingDebugAnalyze*
+:VibingDebugAnalyze
+                                                           *:VibingDebugHelp*
+:VibingDebugHelp
+    Ask the agent about the stopped debug session — `Analyze` for what went
+    wrong, `Help` for what to check next. Both send only the request; the
+    agent fetches the stack, scopes and variables itself through the MCP
+    debugger tools. Requires nvim-dap and a stopped session.
+
+                                                        *:VibingDailySummary*
+:VibingDailySummary [{YYYY-MM-DD}]
+    Summarise this project's chat files for a day (default: today).
+
+                                                     *:VibingDailySummaryAll*
+:VibingDailySummaryAll [{YYYY-MM-DD}]
+    Same, across every chat file rather than just this project's.
+
+==============================================================================
+SLASH COMMANDS                                         *vibing-slash-commands*
+
+Type these on their own line in a chat buffer and send with `<CR>`:
+
+/context <file>         Add a file to the context
+/clear                  Clear the context
+/save                   Save the current chat
+/summarize              Summarise the conversation
+/model <model>          Set the model for the current backend
+                        (e.g. sonnet or gpt-5.6-terra)
+/effort <level>         Set Claude/Codex/Grok reasoning effort
+                        (default|low|medium|high|xhigh|max)
+/profile <name>         Set the chat profile (default, focused, reviewer,
+                        or one of ai.profiles)
+/help                   List the available slash commands
+/permissions, /perm     Interactive permission builder
+/allow [tool]           Add to the allow list, or show it
+/deny [tool]            Add to the deny list, or show it
+/ask [tool]             Require approval for a tool, or show the list
+/permission [mode]      Set the permission mode
+/new-session            Forget the session and start fresh
+/recall                 Forget the session, then re-read this chat on the
+                        agent and model now in the frontmatter and resume
+                        the work in progress
+
+`/allow`, `/deny` and `/ask` accept granular patterns such as `Bash(git:*)`,
+`Read(src/**/*.ts)` and `WebFetch(github.com)`; prefix a tool with `-` to
+remove it (e.g. `/allow -Bash`).
+
+Worktree workflows (list, create, attach, run, finish) are not slash commands.
+Ask for them in plain language — they are backed by the bundled
+`vibing-worktree-*` Claude Code skills.
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:

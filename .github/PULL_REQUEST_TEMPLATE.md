@@ -48,7 +48,7 @@
 
 - [ ] README.md updated (if applicable)
 - [ ] CONTRIBUTING.md updated (if applicable)
-- [ ] doc/vibing.txt updated (if applicable)
+- [ ] doc/vibing*.txt updated (if applicable)
 - [ ] CLAUDE.md updated (if applicable)
 - [ ] Code comments added/updated (if applicable)
 
