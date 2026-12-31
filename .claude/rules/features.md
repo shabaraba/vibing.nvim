@@ -60,6 +60,29 @@ Read the linked file before changing that path.
   route where the pool killed nothing; it says nothing about whether a subagent survived). **Reporting is
   the default**, so a route added later wakes rather than silently dropping the wake.
 
+## Handoff State
+
+`handbook/configuration.md` → "Handoff State"; the per-module reasoning lives in
+`application/chat/handoff_state.lua`'s docstring.
+
+- **`## handoff-state` is not `## summary`.** The summary is regenerated from the whole
+  conversation for a human reader; the handoff state is updated incrementally (previous state plus
+  only the unreflected exchanges) for a fresh session to resume from. Neither section's update may
+  touch the other — both end at the next level-2 heading, which is what keeps them apart.
+- **The frontmatter marker is count + fingerprint, and a mismatch means "nothing reflected".**
+  `handoff_state_count` alone would silently skip exchanges after a hand edit of the history; the
+  hash is checked against the exchange at that count, and any mismatch resends everything.
+- **A failed update never advances the marker.** The last good state stands and the same exchanges
+  are resent next turn; a result generated over a hand edit made during the call is discarded, not
+  saved over the edit. Error, cancelled and rate-limited turns never trigger an update at all.
+- **`/recall` falls back, never truncates.** With no section, or a payload over
+  `MAX_RESUME_CHARS`, `/recall` keeps its full-re-read prompt; unreflected exchanges are embedded
+  and budget omissions are flagged, never dropped silently. The earlier "summary + head + tail"
+  recall rewrite was reverted for exactly that silent truncation — do not reintroduce it.
+- **One lightweight helper call per completed turn, off by default** (`chat.handoff_state.enabled`),
+  like the other token-spending features. Updates are coalesced per buffer and deferred while the
+  next turn is sending; nothing discards a session automatically.
+
 ## AskUserQuestion
 
 `handbook/features/chat-ui.md`; the invariants are in `permissions.md` → "Asking a Question".

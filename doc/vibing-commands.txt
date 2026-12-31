@@ -373,9 +373,13 @@ Type these on their own line in a chat buffer and send with `<CR>`:
 /ask [tool]             Require approval for a tool, or show the list
 /permission [mode]      Set the permission mode
 /new-session            Forget the session and start fresh
-/recall                 Forget the session, then re-read this chat on the
-                        agent and model now in the frontmatter and resume
-                        the work in progress
+/recall                 Forget the session, then resume the work in
+                        progress on the agent and model now in the
+                        frontmatter. When the chat has a `## handoff-state`
+                        section (see |vibing-chat-file|), the state plus any
+                        exchanges not yet folded into it are handed over
+                        instead of re-reading the whole chat; otherwise the
+                        chat is re-read in full as before
 
 `/allow`, `/deny` and `/ask` accept granular patterns such as `Bash(git:*)`,
 `Read(src/**/*.ts)` and `WebFetch(github.com)`; prefix a tool with `-` to

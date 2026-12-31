@@ -35,6 +35,8 @@ with YAML frontmatter: >
       - Bash
     delegated_scope:                          # optional: see below
       - Bash(npm:*)
+    handoff_state_count: 12                   # optional: see below
+    handoff_state_hash: <sha256>              # optional: see below
     language: ja                              # optional
     ---
 <
@@ -265,6 +267,28 @@ any `VIBING_*` name is ignored with a warning: those bind the CLI to this
 Neovim and to this chat. An entry that is not `KEY=VALUE` is ignored the same
 way. The table of what is worth setting is in `handbook/configuration.md` →
 "Claude CLI Environment Variables".
+
+With `chat.handoff_state.enabled` (default off), each completed turn also
+updates a `## handoff-state` section between `# Vibing Chat` and the `---`
+separator, next to `## summary`. It records, in six parts, the purpose and
+completion criteria, decisions with their reasons and rejected alternatives,
+standing constraints and approval scope, what is done and verified, what is
+unfinished or uncertain and next, and the evidence behind them. It is not
+the summary: `## summary` is a human-readable record `:VibingSummarize`
+regenerates from the whole conversation, while the handoff state is updated
+incrementally — previous state plus only the new exchanges — so a fresh AI
+session can resume the work from it. Edit it by hand any time; the next
+update builds on your edit. Deleting the section turns the feature off for
+that chat until the next update rewrites it.
+
+`handoff_state_count` and `handoff_state_hash` are the progress marker for
+that section: how many exchanges it already includes, and a fingerprint of
+the last one. They are written automatically; do not edit them by hand.
+Deleting them is safe but wasteful — every exchange then counts as not yet
+reflected and is sent to the next update again. When the next session
+starts through `/recall` and a `## handoff-state` section is present, the
+state plus any not-yet-reflected exchanges are handed to the new session
+instead of the whole history being re-read.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
