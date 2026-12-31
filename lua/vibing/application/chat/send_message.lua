@@ -37,6 +37,7 @@ local Fs = require("vibing.core.utils.fs")
 ---@field clear_sending fun() 送信中フラグを解除
 ---@field mark_turn_error fun()? このターンがエラーで終わったことを記録（chat_statusのerror判定用）
 ---@field get_cwd fun(): string|nil worktreeのcwdを取得
+---@field on_turn_completed fun()? 正常終了したターンの完了通知（引き継ぎ状態の増分更新用）
 ---@field adopt_cli_turn boolean? このターンはCLIが自分で始めたものを引き取るだけで、本文はCLIへ送らない
 
 ---綴り間違いの警告済み集合。executeは1メッセージごとに走るので、これがないと同じ誤字の
@@ -579,6 +580,23 @@ function M._handle_response(response, callbacks, adapter, config, modified_file_
   vim.schedule(function()
     pcall(require("vibing.application.chat.outstanding_subagents").wake, response, bufnr)
   end)
+
+  -- 引き継ぎ状態の増分更新は、正常に終わったターンについてだけ走らせる。エラー・キャンセル・
+  -- リミットで止まったターンは「完了した交換」ではないので、状態に最新のものとして混ぜない。
+  -- `vim.schedule` 越しにするのは、`_emit_diff_output` が既に積んだ `_finish_turn` より後で
+  -- 走らせるため: assistant 本文（と差分の脚注）が書き終わってからでないと、引き継ぐ交換が
+  -- 途中までしか読めない。古い（stale な）応答は上の冒頭で return 済みなのでここには来ない。
+  if not response.error and not response._cancelled and not response._rate_limit_info and callbacks.on_turn_completed then
+    vim.schedule(function()
+      local ok_callback, callback_err = pcall(callbacks.on_turn_completed)
+      if not ok_callback then
+        vim.notify(
+          "[vibing] Turn-completion callback failed: " .. tostring(callback_err),
+          vim.log.levels.WARN
+        )
+      end
+    end)
+  end
 
   -- NOTE: clear_turn_id() は呼ばない
   -- 次のsend_message()時にkillすることで、ゾンビプロセス対策になる

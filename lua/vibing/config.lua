@@ -36,6 +36,7 @@ local M = {}
 ---@field language? string|{default?: string, chat?: string}
 ---@field storage {location: "project"|"user"|"custom", path: string}
 ---@field frontmatter {cycle: table<string, string[]>} Field name to the values `]v` / `[v` walk
+---@field handoff_state {enabled: boolean} Keep the `## handoff-state` section updated after each turn
 ---@field context {auto_include: boolean, warn_tokens: number, cache_ttl_sec: number, compaction: {enabled: boolean, threshold_tokens: number, focus?: string}}
 ---@field daily_summary Vibing.DailySummaryConfig
 ---@class Vibing.DailySummaryConfig
@@ -101,6 +102,8 @@ M.defaults = {
     -- A field absent here cycles through every candidate completion offers; one present cycles
     -- through the given values in the given order.
     frontmatter = { cycle = {} },
+    -- 毎ターンの軽量呼び出しで課金が増えるため、トークンを使う機能と同じく既定は無効
+    handoff_state = { enabled = false },
     context = {
       auto_include = true,
       warn_tokens = Usage.DEFAULT_WARN_CONTEXT,

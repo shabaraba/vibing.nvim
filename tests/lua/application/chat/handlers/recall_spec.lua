@@ -1,9 +1,11 @@
 describe("recall handler", function()
   local handler
   local original_notify
+  local original_handoff
 
   before_each(function()
     original_notify = package.loaded["vibing.core.utils.notify"]
+    original_handoff = package.loaded["vibing.application.chat.handoff_state"]
     package.loaded["vibing.application.chat.handlers.recall"] = nil
     package.loaded["vibing.application.chat.handlers.new_session"] = nil
     handler = require("vibing.application.chat.handlers.recall")
@@ -13,6 +15,7 @@ describe("recall handler", function()
     package.loaded["vibing.application.chat.handlers.recall"] = nil
     package.loaded["vibing.application.chat.handlers.new_session"] = nil
     package.loaded["vibing.core.utils.notify"] = original_notify
+    package.loaded["vibing.application.chat.handoff_state"] = original_handoff
   end)
 
   it("drops the session id and hands back a message that asks for the buffer to be re-read", function()
@@ -37,6 +40,26 @@ describe("recall handler", function()
     assert.matches("outward%-facing", expanded)
     assert.matches("check whether it took effect", expanded)
     assert.is_nil(expanded:match("acknowledgment only"))
+  end)
+
+  it("hands back the handoff payload instead of the full re-read prompt when one is available", function()
+    package.loaded["vibing.application.chat.handoff_state"] = {
+      resume_payload = function()
+        return "HANDOFF PAYLOAD"
+      end,
+    }
+    local chat_buffer = {
+      session_id = "old-session",
+      update_frontmatter = function()
+        return true
+      end,
+    }
+
+    local handled, expanded = handler({}, chat_buffer)
+
+    assert.is_true(handled)
+    assert.is_nil(chat_buffer.session_id)
+    assert.equals("HANDOFF PAYLOAD", expanded)
   end)
 
   it("is delivered to the send path by commands.execute", function()

@@ -113,6 +113,8 @@ local KEY_ORDER = {
   "subagent_id",
   "orchestrated",
   "orchestrated_by",
+  "handoff_state_count",
+  "handoff_state_hash",
   "working_dir",
   "agent",
   "model",

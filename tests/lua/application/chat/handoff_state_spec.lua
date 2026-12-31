@@ -1,0 +1,587 @@
+-- 引き継ぎ状態（`## handoff-state`）の増分更新。
+--
+-- 固定するのは結果の形ではなく契約: 正常終了した交換だけが反映されること、失敗時は
+-- 前の状態が残ること、生成中の手編集・次ターンとの競合で最新状態を壊さないこと、
+-- `/recall` へは状態＋未反映分だけを渡し、反映済みの交換を再送しないこと。
+
+describe("handoff_state", function()
+  local HandoffState = require("vibing.application.chat.handoff_state")
+  local Inserter = require("vibing.presentation.chat.modules.handoff_inserter")
+  local buffers = {}
+  local original_prompt_loader
+
+  local enabled_config = { chat = { handoff_state = { enabled = true } } }
+  local disabled_config = { chat = { handoff_state = { enabled = false } } }
+
+  local function default_lines()
+    return {
+      "---",
+      "vibing.nvim: true",
+      "---",
+      "# Vibing Chat",
+      "---",
+      "## User",
+      "draft",
+    }
+  end
+
+  local function exchange(user, assistant)
+    return {
+      { role = "user", content = user },
+      { role = "assistant", content = assistant },
+    }
+  end
+
+  -- テーブルコンストラクタ中では途中の `unpack` は1値に切り詰められるため、交換の連結はこれを通す
+  local function join_conversation(...)
+    local conversation = {}
+    for _, ex in ipairs({ ... }) do
+      for _, message in ipairs(ex) do
+        conversation[#conversation + 1] = message
+      end
+    end
+    return conversation
+  end
+
+  ---スタブの ChatBuffer。バッファは実物（挿入・抽出が実経路を通る）で、
+  ---会話と frontmatter だけを差し替える。`update_frontmatter` は渡されたテーブルへ
+  ---実際に書き込むので、マーカーの前進をそのまま観測できる。
+  local function chat_buffer(opts)
+    opts = opts or {}
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, opts.lines or default_lines())
+    buffers[#buffers + 1] = buf
+
+    local frontmatter = opts.frontmatter or {}
+    local cb = {
+      buf = buf,
+      frontmatter = frontmatter,
+      conversation = opts.conversation or {},
+      sending = opts.is_sending or false,
+    }
+    cb.is_sending = function()
+      return cb.sending
+    end
+    cb.extract_conversation = function()
+      return cb.conversation
+    end
+    cb.parse_frontmatter = function()
+      return frontmatter
+    end
+    cb.update_frontmatter = function(_, key, value)
+      frontmatter[key] = value
+      return true
+    end
+    return cb
+  end
+
+  local function sync_adapter(response)
+    local adapter = { calls = {} }
+    adapter.stream = function(_, prompt, opts, _on_chunk, on_done)
+      adapter.calls[#adapter.calls + 1] = { prompt = prompt, opts = opts }
+      on_done(type(response) == "function" and response(prompt) or response)
+    end
+    return adapter
+  end
+
+  local function async_adapter()
+    local adapter = { calls = {}, pending = {} }
+    adapter.stream = function(_, prompt, _opts, _on_chunk, on_done)
+      adapter.calls[#adapter.calls + 1] = prompt
+      adapter.pending[#adapter.pending + 1] = on_done
+    end
+    adapter.complete = function(response)
+      local on_done = table.remove(adapter.pending, 1)
+      assert.is_truthy(on_done)
+      on_done(response)
+    end
+    return adapter
+  end
+
+  local function state(body)
+    return "## handoff-state\n\n" .. body
+  end
+
+  before_each(function()
+    original_prompt_loader = package.loaded["vibing.core.utils.prompt_loader"]
+    package.loaded["vibing.core.utils.prompt_loader"] = {
+      load = function(_, replacements)
+        return "PREVIOUS:\n"
+          .. (replacements.previous_state or "")
+          .. "\nNEW:\n"
+          .. (replacements.new_exchange or "")
+      end,
+    }
+  end)
+
+  after_each(function()
+    package.loaded["vibing.core.utils.prompt_loader"] = original_prompt_loader
+    for _, buf in ipairs(buffers) do
+      if vim.api.nvim_buf_is_valid(buf) then
+        vim.api.nvim_buf_delete(buf, { force = true })
+      end
+    end
+    buffers = {}
+  end)
+
+  describe("_exchanges / _reflected_upto", function()
+    it("drops exchanges without an assistant reply (failed or cancelled turns)", function()
+      local conversation = {
+        { role = "user", content = "失敗した依頼" },
+        { role = "user", content = "成功した依頼" },
+        { role = "assistant", content = "成功した回答" },
+        { role = "user", content = "未送信の依頼" },
+      }
+      local exchanges = HandoffState._exchanges(conversation)
+      assert.equals(1, #exchanges)
+      assert.equals("成功した依頼", exchanges[1][1].content)
+    end)
+
+    it("only credits exchanges whose fingerprint still matches the marker", function()
+      local exchanges = HandoffState._exchanges(join_conversation(
+        exchange("一通目", "一通目への回答"),
+        exchange("二通目", "二通目への回答")
+      ))
+
+      assert.equals(0, HandoffState._reflected_upto({}, exchanges))
+      assert.equals(
+        2,
+        HandoffState._reflected_upto({
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+        }, exchanges)
+      )
+      assert.equals(
+        0,
+        HandoffState._reflected_upto({
+          handoff_state_count = 2,
+          handoff_state_hash = "stale-hash",
+        }, exchanges)
+      )
+      assert.equals(
+        0,
+        HandoffState._reflected_upto({
+          handoff_state_count = 9,
+          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+        }, exchanges)
+      )
+    end)
+  end)
+
+  describe("after_turn_completed", function()
+    it("does nothing while disabled (no model call is spent)", function()
+      local adapter = sync_adapter({ content = state("- 状態") })
+      local cb = chat_buffer({ conversation = exchange("依頼", "回答") })
+
+      local handled = HandoffState.after_turn_completed(cb, { config = disabled_config, adapter = adapter })
+
+      assert.is_false(handled)
+      assert.equals(0, #adapter.calls)
+      assert.is_nil(Inserter.extract(cb.buf))
+    end)
+
+    it("writes the first state and advances the marker on success", function()
+      local adapter = sync_adapter({ content = state("### 目的・完了条件\n- テストを直す") })
+      local conversation = exchange("最初の依頼です", "最初の回答です")
+      local cb = chat_buffer({ conversation = conversation })
+
+      assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
+
+      assert.equals(1, #adapter.calls)
+      assert.is_true(adapter.calls[1].opts.lightweight)
+      assert.is_truthy(adapter.calls[1].prompt:find("最初の依頼です", 1, true))
+      assert.is_truthy(adapter.calls[1].prompt:find("なし — 初回", 1, true))
+
+      local written = Inserter.extract(cb.buf)
+      assert.is_truthy(written)
+      assert.is_truthy(written:find("テストを直す", 1, true))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+      assert.equals(HandoffState._fingerprint(HandoffState._exchanges(conversation)[1]), cb.frontmatter.handoff_state_hash)
+    end)
+
+    it("sends only the previous state plus the new exchange on the next turn", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      local first = sync_adapter({ content = state("- 一回目の状態") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = first })
+      assert.equals(1, #first.calls)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("三番目の依頼です", "三番目の回答です")
+      )
+      local second = sync_adapter({ content = state("- 二回目の状態") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = second })
+
+      assert.equals(1, #second.calls)
+      assert.is_truthy(second.calls[1].prompt:find("一回目の状態", 1, true))
+      assert.is_truthy(second.calls[1].prompt:find("三番目の依頼です", 1, true))
+      assert.is_nil(second.calls[1].prompt:find("最初の依頼です", 1, true))
+      assert.equals(2, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("does not call the model again when nothing is unreflected", function()
+      local cb = chat_buffer({ conversation = exchange("依頼", "回答") })
+      local adapter = sync_adapter({ content = state("- 状態") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+      local handled = HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+      assert.is_false(handled)
+      assert.equals(1, #adapter.calls)
+    end)
+
+    it("keeps the previous state and marker when the update call fails", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 良い状態") }),
+      })
+      local before = Inserter.extract(cb.buf)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ error = "usage limit reached" }),
+      })
+
+      assert.equals(before, Inserter.extract(cb.buf))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("refolds a failed update's exchanges on the next successful turn instead of dropping them", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 良い状態") }),
+      })
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ error = "usage limit reached" }),
+      })
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+
+      -- 失敗した更新の交換は捨てられていない。次に成功したターンで両方まとめて畳み直す
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です"),
+        exchange("三番目の依頼です", "三番目の回答です")
+      )
+      local recovered = sync_adapter({ content = state("- 回復した状態") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = recovered })
+
+      assert.equals(1, #recovered.calls)
+      assert.is_truthy(recovered.calls[1].prompt:find("二番目の依頼です", 1, true))
+      assert.is_truthy(recovered.calls[1].prompt:find("三番目の依頼です", 1, true))
+      assert.equals(3, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("does not rewrite the section when the model returns it unchanged, but advances the marker", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 同じ状態") }),
+      })
+      local lines_before = vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 同じ状態") }),
+      })
+
+      assert.are.same(lines_before, vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false))
+      assert.equals(2, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("discards the result when the user edited the section while the update was running", function()
+      local adapter = async_adapter()
+      local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
+
+      assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
+
+      -- 生成中にユーザーが手でセクションを書き入れた
+      local lines = vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false)
+      local separator
+      for i, line in ipairs(lines) do
+        if i > 4 and line == "---" then
+          separator = i
+          break
+        end
+      end
+      vim.api.nvim_buf_set_lines(cb.buf, separator - 1, separator - 1, false, {
+        "",
+        "## handoff-state",
+        "",
+        "- 手編集です",
+      })
+
+      adapter.complete({ content = state("- 自動生成です") })
+
+      local kept = Inserter.extract(cb.buf)
+      assert.is_truthy(kept)
+      assert.is_truthy(kept:find("手編集です", 1, true))
+      assert.is_nil(kept:find("自動生成です", 1, true))
+      assert.is_nil(cb.frontmatter.handoff_state_count)
+    end)
+
+    it("retries on the hand-edited state when a follow-up was queued during generation", function()
+      local adapter = async_adapter()
+      local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      -- 生成中に手編集が入り、さらに別のターンの完了が溜まる
+      local lines = vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false)
+      local separator
+      for i, line in ipairs(lines) do
+        if i > 4 and line == "---" then
+          separator = i
+          break
+        end
+      end
+      vim.api.nvim_buf_set_lines(cb.buf, separator - 1, separator - 1, false, {
+        "",
+        "## handoff-state",
+        "",
+        "- 手編集です",
+      })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      adapter.complete({ content = state("- 自動生成です") })
+
+      -- 破棄された生成をそのまま終わらせず、手編集を土台に2本目が始まる
+      assert.is_true(vim.wait(1000, function()
+        return #adapter.calls >= 2
+      end, 10))
+      assert.is_truthy(adapter.calls[2]:find("手編集です", 1, true))
+
+      adapter.complete({ content = state("- 編集を土台にした状態") })
+      local kept = Inserter.extract(cb.buf)
+      assert.is_truthy(kept:find("編集を土台にした状態", 1, true))
+      assert.is_nil(kept:find("自動生成です", 1, true))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("skips the update without a model call when the previous state is oversized", function()
+      local lines = {
+        "---",
+        "vibing.nvim: true",
+        "---",
+        "# Vibing Chat",
+        "",
+        "## handoff-state",
+        "",
+      }
+      for _ = 1, 3000 do
+        lines[#lines + 1] = "- " .. string.rep("あ", 40)
+      end
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = "---"
+      lines[#lines + 1] = "## User"
+      local cb = chat_buffer({ lines = lines, conversation = exchange("依頼", "回答") })
+      local adapter = sync_adapter({ content = state("- 状態") })
+
+      local handled = HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      assert.is_false(handled)
+      assert.equals(0, #adapter.calls)
+      assert.is_nil(cb.frontmatter.handoff_state_count)
+    end)
+
+    it("coalesces a turn that finishes during generation into one follow-up update", function()
+      local adapter = async_adapter()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+      assert.equals(1, #adapter.calls)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です"),
+        exchange("三番目の依頼です", "三番目の回答です")
+      )
+      assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
+      assert.equals(1, #adapter.calls)
+
+      adapter.complete({ content = state("- 一回目の状態") })
+      assert.is_true(vim.wait(1000, function()
+        return #adapter.calls >= 2
+      end, 10))
+      assert.is_truthy(adapter.calls[2]:find("三番目の依頼です", 1, true))
+
+      adapter.complete({ content = state("- 二回目の状態") })
+      assert.equals(3, cb.frontmatter.handoff_state_count)
+      assert.is_truthy(Inserter.extract(cb.buf):find("二回目の状態", 1, true))
+    end)
+
+    it("defers the write while the next turn is already sending", function()
+      local adapter = async_adapter()
+      local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      cb.sending = true
+      adapter.complete({ content = state("- 生成された状態") })
+      assert.is_nil(Inserter.extract(cb.buf))
+      assert.is_nil(cb.frontmatter.handoff_state_count)
+
+      cb.sending = false
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+      assert.equals(2, #adapter.calls)
+      adapter.complete({ content = state("- 生成された状態") })
+      assert.is_truthy(Inserter.extract(cb.buf):find("生成された状態", 1, true))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+    end)
+  end)
+
+  describe("resume_payload", function()
+    local function payload_buffer()
+      local conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      local exchanges = HandoffState._exchanges(conversation)
+      local lines = {
+        "---",
+        "vibing.nvim: true",
+        "---",
+        "# Vibing Chat",
+        "",
+        "## handoff-state",
+        "",
+        "- 状態の要点です",
+        "",
+        "### 有効な制約と承認範囲",
+        "",
+        "- commit/push/PRはしない",
+        "",
+        "---",
+        "## User",
+        "draft",
+      }
+      return chat_buffer({
+        lines = lines,
+        conversation = conversation,
+        frontmatter = {
+          handoff_state_count = 1,
+          handoff_state_hash = HandoffState._fingerprint(exchanges[1]),
+        },
+      })
+    end
+
+    it("embeds the state plus only the unreflected exchanges", function()
+      local payload = HandoffState.resume_payload(payload_buffer())
+      assert.is_truthy(payload)
+      assert.is_truthy(payload:find("状態の要点です", 1, true))
+      -- 再開後も制約が残ることが要件そのものなので、制約行が payload に含まれることを固定する
+      assert.is_truthy(payload:find("commit/push/PRはしない", 1, true))
+      assert.is_truthy(payload:find("二番目の依頼です", 1, true))
+      assert.is_nil(payload:find("最初の依頼です", 1, true))
+      assert.is_truthy(payload:find("do not fetch the full buffer", 1, true))
+    end)
+
+    it("says everything is already folded when no exchange is unreflected", function()
+      local conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      local exchanges = HandoffState._exchanges(conversation)
+      local cb = chat_buffer({
+        lines = {
+          "---",
+          "vibing.nvim: true",
+          "---",
+          "# Vibing Chat",
+          "",
+          "## handoff-state",
+          "",
+          "- 状態の要点です",
+          "",
+          "---",
+          "## User",
+          "draft",
+        },
+        conversation = conversation,
+        frontmatter = {
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+        },
+      })
+
+      local payload = HandoffState.resume_payload(cb)
+
+      assert.is_truthy(payload)
+      assert.is_truthy(payload:find("状態の要点です", 1, true))
+      assert.is_truthy(payload:find("already folded", 1, true))
+      assert.is_nil(payload:find("最初の依頼です", 1, true))
+      assert.is_nil(payload:find("二番目の依頼です", 1, true))
+    end)
+
+    it("returns nil without a section (legacy full re-read takes over)", function()
+      local cb = chat_buffer({ conversation = exchange("依頼", "回答") })
+      assert.is_nil(HandoffState.resume_payload(cb))
+    end)
+
+    it("returns nil when the payload would be too large", function()
+      local lines = {
+        "---",
+        "vibing.nvim: true",
+        "---",
+        "# Vibing Chat",
+        "",
+        "## handoff-state",
+        "",
+      }
+      for _ = 1, 3000 do
+        lines[#lines + 1] = "- " .. string.rep("あ", 40)
+      end
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = "---"
+      lines[#lines + 1] = "## User"
+      local cb = chat_buffer({ lines = lines, conversation = exchange("依頼", "回答") })
+      assert.is_nil(HandoffState.resume_payload(cb))
+    end)
+  end)
+
+  it("stores the marker through the existing frontmatter parser, ordered with its peers", function()
+    local Frontmatter = require("vibing.infrastructure.storage.frontmatter")
+    local content = Frontmatter.serialize({
+      ["vibing.nvim"] = true,
+      working_dir = ".",
+      agent = "claude",
+    }, "body")
+    local updated = Frontmatter.update(content, {
+      handoff_state_count = 3,
+      handoff_state_hash = "abc123",
+    })
+
+    local data = Frontmatter.parse(updated)
+    assert.equals(3, data.handoff_state_count)
+    assert.equals("abc123", data.handoff_state_hash)
+
+    local lines = Frontmatter.serialize_lines(data)
+    local count_line, working_dir_line
+    for i, line in ipairs(lines) do
+      if line:match("^handoff_state_count:") then
+        count_line = i
+      end
+      if line:match("^working_dir:") then
+        working_dir_line = i
+      end
+    end
+    assert.is_truthy(count_line)
+    assert.is_truthy(working_dir_line)
+    assert.is_true(count_line < working_dir_line)
+  end)
+end)
