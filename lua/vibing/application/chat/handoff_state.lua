@@ -9,8 +9,8 @@
 ---
 ---状態本文はチャット先頭の `## handoff-state` セクション（`handoff_inserter`。`## summary`
 ---とは別物で、要約の全文再生成に引き継ぎ状態を消させない）。管理情報は frontmatter に
----`handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`（最後に反映した交換の
----指紋）を置き、読み書きは既存の `parse` / `serialize` 経路（`update_frontmatter`）だけを通す。
+---`handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`（先頭からの累積指紋）
+---を置き、読み書きは既存の `parse` / `serialize` 経路（`update_frontmatter`）だけを通す。
 ---「交換」とは user メッセージ1通とそれに続く assistant 応答の組で、assistant の無い交換
 ---（失敗・キャンセルされたターン）は未完了として数えない。
 ---
@@ -38,6 +38,10 @@
 ---  次のターンが走っている間は挿入もしない（マーカーを進めずに後ろ倒しする）。
 ---- 反映済みマーカーと交換の指紋が食い違う（手で履歴を消した等）場合は、安全側に倒して
 ---  全交換を未反映として扱う。黙って反映済みにしていたら、その間の作業が引き継ぎから落ちる。
+---- 未反映分が予算を超えるときは古い順の連続した範囲だけを畳み、マーカーもその末尾まで
+---  しか進めない。落とした分を反映済みにすると二度と現れないため（残りは次回に渡る）。
+---- セクションを消してもマーカーだけ残ることがある。その場合は参照先が無いのでマーカーを
+---  受け付けず、全交換から作り直す。
 ---
 ---## コストと既定値
 ---
@@ -79,12 +83,42 @@ local function sha256(text)
   return string.format("%08x%08x", h1, h2)
 end
 
+---user 本文から描画ノイズだけを落とす。フェンスの中身は落とさない。
+---
+---要約用クリーニング（`ChatExcerpt.clean_user`）はフェンス済みブロックを丸ごと捨てる。
+---要約ではコードはノイズだが、引き継ぎではユーザーがフェンスに書いた条件・依頼文こそが
+---制約であり得る（「```\nNEVER_PUSH\n```」のような形で渡された禁止条件が、他に地の文が
+---あるだけで更新側から消えていた）。落とすのは HTML コメントと、vibing 自身が挿す
+---@file:/Context: 行だけに限る。
+---@param content string?
+---@return string
+local function preserved_user_text(content)
+  if not content or content == "" then
+    return ""
+  end
+  local text = content:gsub("<!%-%-.-%-%->", "")
+  local lines = {}
+  for _, line in ipairs(vim.split(text, "\n", { plain = true })) do
+    local trimmed = vim.trim(line)
+    if not trimmed:match("^@file:") and not trimmed:match("^Context:") then
+      lines[#lines + 1] = line
+    end
+  end
+  return vim.trim(table.concat(lines, "\n"))
+end
+
+---1通をプロンプト／指紋用の本文にする。assistant はツール実況を落とす要約側クリーニングでよく、
+---user はフェンス保持版を使う。クリーニングで全部消える場合は生本文に落とす。
 ---@param message {role: string, content: string}
 ---@return string
-local function cleaned(message)
-  local ChatExcerpt = require("vibing.core.utils.chat_excerpt")
-  local text = message.role == "user" and ChatExcerpt.clean_user(message.content)
-    or ChatExcerpt.clean(message.content)
+local function prepared_text(message)
+  local text
+  if message.role == "user" then
+    text = preserved_user_text(message.content)
+  else
+    local ChatExcerpt = require("vibing.core.utils.chat_excerpt")
+    text = ChatExcerpt.clean(message.content)
+  end
   if vim.trim(text) == "" then
     text = message.content or ""
   end
@@ -128,14 +162,30 @@ end
 function M._fingerprint(exchange)
   local parts = {}
   for _, message in ipairs(exchange) do
-    parts[#parts + 1] = message.role .. "\n" .. cleaned(message)
+    parts[#parts + 1] = message.role .. "\n" .. prepared_text(message)
+  end
+  return sha256(table.concat(parts, "\n"))
+end
+
+---先頭から count 件までの累積指紋（各交換の指紋の連結の指紋）。
+---
+---最終交換だけの指紋だと、途中の交換を手で直しても（末尾が同じなら）反映済みと誤判定し、
+---直された内容が状態にも再開payloadにも二度と入らない。累積にすれば履歴のどこを直しても
+---不一致になって全件再送される。旧形式のマーカーは不一致として扱われ、次回更新で回復する。
+---@param exchanges {role: string, content: string}[][]
+---@param count integer
+---@return string
+function M._prefix_fingerprint(exchanges, count)
+  local parts = {}
+  for i = 1, count do
+    parts[#parts + 1] = M._fingerprint(exchanges[i])
   end
   return sha256(table.concat(parts, "\n"))
 end
 
 ---frontmatter のマーカーから「どこまで反映済みか」を求める。
 ---
----件数だけ見ると履歴の手編集（削除・差し替え）で黙って取りこぼす。件数位置の指紋が
+---件数だけ見ると履歴の手編集（削除・差し替え）で黙って取りこぼす。先頭からの累積指紋が
 ---マーカーと一致する場合だけ反映済みとし、食い違えば全部未反映として扱う（安全側）。
 ---@param frontmatter table
 ---@param exchanges {role: string, content: string}[][]
@@ -151,11 +201,42 @@ function M._reflected_upto(frontmatter, exchanges)
     count >= 1
     and count <= #exchanges
     and type(hash) == "string"
-    and M._fingerprint(exchanges[count]) == hash
+    and M._prefix_fingerprint(exchanges, count) == hash
   then
     return count
   end
   return 0
+end
+
+---assistant の返答が無かった user メッセージ（失敗・キャンセル・未送信で終わった依頼）。
+---
+---完了交換のフィルタでは落ちるが、再開する側にとっては「頼まれて未着手だった作業」そのもの。
+---状態の更新には入れない（完了扱いにさせないため）が、`/recall` のpayloadには別枠で渡す。
+---@param conversation {role: string, content: string}[]
+---@return {role: string, content: string}[] messages
+function M._unanswered_users(conversation)
+  local out = {}
+  local current = nil
+
+  local function flush()
+    if current and #current > 0 and current[1].role == "user" and current[#current].role ~= "assistant" then
+      out[#out + 1] = current[1]
+    end
+    current = nil
+  end
+
+  for _, message in ipairs(conversation or {}) do
+    if message.role == "user" then
+      flush()
+      current = { message }
+    elseif message.role == "assistant" then
+      current = current or {}
+      current[#current + 1] = message
+    end
+  end
+  flush()
+
+  return out
 end
 
 ---@param exchanges {role: string, content: string}[][]
@@ -171,14 +252,61 @@ local function flatten(exchanges, first)
   return messages
 end
 
----交換の山をプロンプト用に整形する。要約と同じ上限（1通・全体・件数）で中略する。
+---メッセージ列を予算内（1通あたり・全体・件数）に整えた本文列にする。
+---予算と上限は要約と同じ値を使い、中略の形も要約側の定義を共有する。
 ---@param messages {role: string, content: string}[]
----@return string text
----@return boolean omitted 予算で落としたメッセージがあるか
-function M._format_messages(messages)
+---@return {role: string, content: string}[] prepared
+local function prepare_messages(messages)
   local UseCase = require("vibing.application.chat.use_case")
-  local selected, omitted = UseCase._select_messages_for_summary(messages)
+  local prepared = {}
+  for _, message in ipairs(messages or {}) do
+    local text = prepared_text(message)
+    if vim.trim(text) ~= "" then
+      prepared[#prepared + 1] = {
+        role = message.role,
+        content = UseCase._elide_middle(text, UseCase.MAX_MESSAGE_CHARS),
+      }
+    end
+  end
+  return prepared
+end
 
+---新しい側から予算いっぱいに選ぶ（要約の選び方と同じ）。
+---@param prepared {role: string, content: string}[]
+---@return {role: string, content: string}[] selected
+---@return boolean omitted
+local function select_newest(prepared)
+  local UseCase = require("vibing.application.chat.use_case")
+  if #prepared == 0 then
+    return {}, false
+  end
+
+  local selected = {}
+  local budget = UseCase.MAX_TOTAL_CHARS
+  for i = #prepared, 1, -1 do
+    if #selected >= UseCase.MAX_MESSAGES_FOR_SUMMARY then
+      break
+    end
+    local cost = vim.fn.strchars(prepared[i].content)
+    if budget - cost < 0 and #selected > 0 then
+      break
+    end
+    budget = budget - cost
+    table.insert(selected, 1, prepared[i])
+  end
+
+  local omitted = #selected < #prepared
+  if omitted and selected[1] ~= prepared[1] then
+    table.insert(selected, 1, prepared[1])
+  end
+  return selected, omitted
+end
+
+---選んだメッセージ列を `<message>` 形式に整形する。
+---@param selected {role: string, content: string}[]
+---@return string text
+local function format_selected(selected, omitted)
+  local UseCase = require("vibing.application.chat.use_case")
   local parts = {}
   for i, message in ipairs(selected) do
     if omitted and i == 2 then
@@ -189,8 +317,55 @@ function M._format_messages(messages)
   if omitted and #selected < 2 then
     parts[#parts + 1] = UseCase.OMISSION_MARKER
   end
+  return table.concat(parts, "\n")
+end
 
-  return table.concat(parts, "\n"), omitted
+---交換の山をプロンプト用に整形する。要約と同じ上限（1通・全体・件数）で中略する。
+---@param messages {role: string, content: string}[]
+---@return string text
+---@return boolean omitted 予算で落としたメッセージがあるか
+function M._format_messages(messages)
+  local selected, omitted = select_newest(prepare_messages(messages))
+  return format_selected(selected, omitted), omitted
+end
+
+---更新用に、未反映の先頭から予算内の連続した交換だけを選ぶ。
+---
+---予算を超える未反映分があるときに全体を渡して落とした分まで反映済みにすると、その分が
+---状態にも再送にも二度と現れない。ここでは古い順に連続した範囲だけを1バッチとし、
+---マーカーはその範囲の末尾までしか進めない。残りは次回の更新で畳まれる。
+---@param exchanges {role: string, content: string}[][]
+---@param first integer 1-indexed（未反映の先頭）
+---@return {role: string, content: string}[] messages
+---@return integer included このバッチに含めた交換件数
+function M._select_batch(exchanges, first)
+  local UseCase = require("vibing.application.chat.use_case")
+  local messages = {}
+  local included = 0
+  local used_messages = 0
+  local used_chars = 0
+
+  for i = first, #exchanges do
+    local prepared = prepare_messages(exchanges[i])
+    local cost = 0
+    for _, message in ipairs(prepared) do
+      cost = cost + vim.fn.strchars(message.content)
+    end
+    if
+      included > 0
+      and (used_messages + #prepared > UseCase.MAX_MESSAGES_FOR_SUMMARY or used_chars + cost > UseCase.MAX_TOTAL_CHARS)
+    then
+      break
+    end
+    for _, message in ipairs(prepared) do
+      messages[#messages + 1] = message
+    end
+    used_messages = used_messages + #prepared
+    used_chars = used_chars + cost
+    included = included + 1
+  end
+
+  return messages, included
 end
 
 ---@param previous string? 前回の `## handoff-state` 本文（見出し込み）。無ければ初回
@@ -261,14 +436,14 @@ end
 ---反映済みマーカーを進める。失敗しても状態本文は正しい（次回同じ交換が再送されるだけ）。
 ---@param chat_buffer table
 ---@param count integer
----@param exchange {role: string, content: string}[]
+---@param prefix_hash string 先頭から count 件までの累積指紋
 ---@return boolean
-local function advance_marker(chat_buffer, count, exchange)
+local function advance_marker(chat_buffer, count, prefix_hash)
   local ok_count = pcall(function()
     chat_buffer:update_frontmatter("handoff_state_count", count, false)
   end)
   local ok_hash = pcall(function()
-    chat_buffer:update_frontmatter("handoff_state_hash", M._fingerprint(exchange), false)
+    chat_buffer:update_frontmatter("handoff_state_hash", prefix_hash, false)
   end)
   return ok_count and ok_hash
 end
@@ -290,10 +465,10 @@ end
 ---@param snapshot_hash string
 ---@param previous string? 生成開始時点のセクション本文（変化なし判定用）
 ---@param target_count integer この更新で反映済みにすべき交換件数
----@param target_exchange {role: string, content: string}[]
+---@param target_hash string target_count までの累積指紋
 ---@param response table? アダプタの応答
 ---@param opts {config?: table, adapter?: table}?
-local function on_update_response(chat_buffer, snapshot_hash, previous, target_count, target_exchange, response, opts)
+local function on_update_response(chat_buffer, snapshot_hash, previous, target_count, target_hash, response, opts)
   local buf = chat_buffer.buf
   in_flight[buf] = nil
   local was_queued = queued[buf] == true
@@ -336,7 +511,7 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
 
   local content = response.content
   if previous and vim.trim(content) == vim.trim(previous) then
-    if not advance_marker(chat_buffer, target_count, target_exchange) then
+    if not advance_marker(chat_buffer, target_count, target_hash) then
       notify.warn("could not record the handoff-state progress marker", "Chat")
     end
     -- 本文は変えないがマーカーはバッファ上だけ進んでいる。ここで保存しないと、
@@ -354,7 +529,7 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  if not advance_marker(chat_buffer, target_count, target_exchange) then
+  if not advance_marker(chat_buffer, target_count, target_hash) then
     notify.warn("could not record the handoff-state progress marker", "Chat")
   end
 
@@ -392,17 +567,19 @@ function M._start_update(chat_buffer, opts)
 
   local exchanges = M._exchanges(conversation)
   local upto = M._reflected_upto(read_frontmatter(chat_buffer), exchanges)
+
+  local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
+  local previous = HandoffInserter.extract(buf)
+  -- セクションが無い（消された）のにマーカーだけ残っていると、参照先のない件数を信じて
+  -- 途中の交換を飛ばし、その分を二度と状態に入れられない。状態が無ければ作り直しとして
+  -- マーカーを受け付けず、全交換を初回（previous なし）として渡す
+  if not previous then
+    upto = 0
+  end
   if upto >= #exchanges then
     return false
   end
 
-  local messages = flatten(exchanges, upto + 1)
-  if #messages == 0 then
-    return false
-  end
-
-  local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
-  local previous = HandoffInserter.extract(buf)
   -- 前回状態はモデル生成（プロンプトで120行上限）だが、手編集で際限なく大きくできる。
   -- 上限を超えた状態を毎ターン土台に載せ続けると、更新コストが状態サイズに比例して膨らむ。
   -- 更新を止めても最後の正常状態はそのまま残るので、手編集で縮めることが回復手段になる
@@ -414,6 +591,13 @@ function M._start_update(chat_buffer, opts)
     )
     return false
   end
+  -- 予算を超える未反映分は、古い順の連続した範囲だけをこのバッチに入れる。範囲外を
+  -- 反映済みにしないことで、残りは次回の更新でもう一度渡る（黙って消えない）
+  local messages, included = M._select_batch(exchanges, upto + 1)
+  if included == 0 or #messages == 0 then
+    return false
+  end
+
   local prompt, err = M._build_prompt(previous, messages)
   if not prompt then
     notify.warn_once("handoff-state-prompt", "handoff-state prompt failed: " .. tostring(err), "Chat")
@@ -427,15 +611,15 @@ function M._start_update(chat_buffer, opts)
   end
 
   local snapshot_hash = sha256(previous or "")
-  local target_count = #exchanges
-  local target_exchange = exchanges[target_count]
+  local target_count = upto + included
+  local target_hash = M._prefix_fingerprint(exchanges, target_count)
 
   in_flight[buf] = true
   -- この生成が「続きあり」を取り込んだ分。残しておくと完了時の再試行が空振りする
   queued[buf] = nil
   local ok_stream, stream_err = pcall(function()
     adapter:stream(prompt, { lightweight = true }, function(_) end, function(response)
-      on_update_response(chat_buffer, snapshot_hash, previous, target_count, target_exchange, response, opts)
+      on_update_response(chat_buffer, snapshot_hash, previous, target_count, target_hash, response, opts)
     end)
   end)
   if not ok_stream then
@@ -517,9 +701,18 @@ function M._resume_payload(chat_buffer)
     parts[#parts + 1] = "All completed exchanges are already folded into the state above."
   end
 
-  local prompt = table.concat(parts, "\n\n")
-  if vim.fn.strchars(prompt) > M.MAX_RESUME_CHARS then
-    return nil, "handoff-state payload too large"
+  -- 返答の無かった依頼は完了交換に含まれないため、状態に畳まれていない。
+  -- ここに含めないと、新セッションはその依頼が存在しない前提で再開する
+  local unanswered = M._unanswered_users(conversation)
+  if #unanswered > 0 then
+    local formatted, omitted = M._format_messages(unanswered)
+    parts[#parts + 1] = "Requests that never received a completed reply "
+      .. "(failed, cancelled, or not yet answered — not folded into the state above):"
+    parts[#parts + 1] = formatted
+    if omitted then
+      parts[#parts + 1] = "(Some older unanswered requests were omitted for size; "
+        .. "read only the needed sections of this chat file if a gap remains.)"
+    end
   end
 
   parts[#parts + 1] = "Then reply with a one-line acknowledgment and resume the work in progress "
@@ -528,7 +721,13 @@ function M._resume_payload(chat_buffer)
     .. "redoing an action with no recorded result, check whether it took effect. "
     .. "Ask if there is no clear next step."
 
-  return table.concat(parts, "\n\n")
+  -- 上限判定は末尾の指示まで含めた完成形に対して行う（判定後に足すと上限を静かに超える）
+  local prompt = table.concat(parts, "\n\n")
+  if vim.fn.strchars(prompt) > M.MAX_RESUME_CHARS then
+    return nil, "handoff-state payload too large"
+  end
+
+  return prompt
 end
 
 ---`/recall` ハンドラから呼ぶ安全な入口。

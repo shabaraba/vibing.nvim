@@ -148,7 +148,7 @@ describe("handoff_state", function()
         2,
         HandoffState._reflected_upto({
           handoff_state_count = 2,
-          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
         }, exchanges)
       )
       assert.equals(
@@ -162,9 +162,28 @@ describe("handoff_state", function()
         0,
         HandoffState._reflected_upto({
           handoff_state_count = 9,
-          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
         }, exchanges)
       )
+    end)
+
+    it("invalidates the marker when an earlier reflected exchange was edited", function()
+      local exchanges = HandoffState._exchanges(join_conversation(
+        exchange("一通目", "一通目への回答"),
+        exchange("二通目", "二通目への回答")
+      ))
+      local marker = {
+        handoff_state_count = 2,
+        handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
+      }
+      assert.equals(2, HandoffState._reflected_upto(marker, exchanges))
+
+      -- 末尾の交換はそのまま。先頭だけ手で書き換えても反映済みとは認めない
+      local edited = HandoffState._exchanges(join_conversation(
+        exchange("一通目（書き換え）", "一通目への回答"),
+        exchange("二通目", "二通目への回答")
+      ))
+      assert.equals(0, HandoffState._reflected_upto(marker, edited))
     end)
   end)
 
@@ -196,7 +215,72 @@ describe("handoff_state", function()
       assert.is_truthy(written)
       assert.is_truthy(written:find("テストを直す", 1, true))
       assert.equals(1, cb.frontmatter.handoff_state_count)
-      assert.equals(HandoffState._fingerprint(HandoffState._exchanges(conversation)[1]), cb.frontmatter.handoff_state_hash)
+      assert.equals(HandoffState._prefix_fingerprint(HandoffState._exchanges(conversation), 1), cb.frontmatter.handoff_state_hash)
+    end)
+
+    it("keeps fenced user content instead of cleaning it away like the summary path", function()
+      local adapter = sync_adapter({ content = state("- 状態") })
+      local cb = chat_buffer({
+        conversation = exchange(
+          "条件です。\n```\nPolicy: NEVER_PUSH\n```\n進めてください。",
+          "了解しました。"
+        ),
+      })
+
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      assert.equals(1, #adapter.calls)
+      assert.is_truthy(adapter.calls[1].prompt:find("NEVER_PUSH", 1, true))
+    end)
+
+    it("rebuilds from all exchanges when the section was deleted but the marker remains", function()
+      local conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です"),
+        exchange("三番目の依頼です", "三番目の回答です")
+      )
+      local exchanges = HandoffState._exchanges(conversation)
+      local cb = chat_buffer({
+        conversation = conversation,
+        frontmatter = {
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
+        },
+      })
+      local adapter = sync_adapter({ content = state("- 作り直した状態") })
+
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      -- マーカーだけを信じると最初の2件が飛ぶ。セクションが無いので全件渡る
+      assert.equals(1, #adapter.calls)
+      assert.is_truthy(adapter.calls[1].prompt:find("最初の依頼です", 1, true))
+      assert.equals(3, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("folds an over-budget backlog oldest-first without marking unsent exchanges reflected", function()
+      local conversation = {}
+      for i = 1, 30 do
+        conversation[#conversation + 1] = { role = "user", content = "依頼" .. i .. "です" }
+        conversation[#conversation + 1] = { role = "assistant", content = string.rep("あ", 3100) }
+      end
+      local cb = chat_buffer({ conversation = conversation })
+      local adapter = sync_adapter({ content = state("- 状態") })
+
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      local first_marker = cb.frontmatter.handoff_state_count
+      assert.is_true(first_marker > 0 and first_marker < 30, "first batch marker: " .. tostring(first_marker))
+      assert.is_nil(adapter.calls[1].prompt:find("依頼30です", 1, true))
+
+      for _ = 1, 10 do
+        if cb.frontmatter.handoff_state_count == 30 then
+          break
+        end
+        HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+      end
+
+      assert.equals(30, cb.frontmatter.handoff_state_count)
+      assert.is_truthy(adapter.calls[2].prompt:find("依頼30です", 1, true))
     end)
 
     it("sends only the previous state plus the new exchange on the next turn", function()
@@ -475,7 +559,7 @@ describe("handoff_state", function()
         conversation = conversation,
         frontmatter = {
           handoff_state_count = 1,
-          handoff_state_hash = HandoffState._fingerprint(exchanges[1]),
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
         },
       })
     end
@@ -515,7 +599,7 @@ describe("handoff_state", function()
         conversation = conversation,
         frontmatter = {
           handoff_state_count = 2,
-          handoff_state_hash = HandoffState._fingerprint(exchanges[2]),
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
         },
       })
 
@@ -531,6 +615,55 @@ describe("handoff_state", function()
     it("returns nil without a section (legacy full re-read takes over)", function()
       local cb = chat_buffer({ conversation = exchange("依頼", "回答") })
       assert.is_nil(HandoffState.resume_payload(cb))
+    end)
+
+    it("keeps a request that never received a reply in the payload", function()
+      local conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      -- 失敗・キャンセルで返答が描かれなかった依頼。完了交換ではないので状態には無い
+      conversation[#conversation + 1] = { role = "user", content = "未回答の依頼です" }
+      local exchanges = HandoffState._exchanges(conversation)
+      local cb = chat_buffer({
+        lines = {
+          "---",
+          "vibing.nvim: true",
+          "---",
+          "# Vibing Chat",
+          "",
+          "## handoff-state",
+          "",
+          "- 状態の要点です",
+          "",
+          "---",
+          "## User",
+          "draft",
+        },
+        conversation = conversation,
+        frontmatter = {
+          handoff_state_count = 1,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
+        },
+      })
+
+      local payload = HandoffState.resume_payload(cb)
+
+      assert.is_truthy(payload)
+      assert.is_truthy(payload:find("未回答の依頼です", 1, true))
+      assert.is_truthy(payload:find("never received a completed reply", 1, true))
+    end)
+
+    it("counts the trailing instructions toward the payload size limit", function()
+      local cb = payload_buffer()
+      local payload = assert(HandoffState.resume_payload(cb))
+
+      local original_max = HandoffState.MAX_RESUME_CHARS
+      HandoffState.MAX_RESUME_CHARS = vim.fn.strchars(payload) - 100
+      local limited = HandoffState.resume_payload(cb)
+      HandoffState.MAX_RESUME_CHARS = original_max
+
+      assert.is_nil(limited)
     end)
 
     it("returns nil when the payload would be too large", function()

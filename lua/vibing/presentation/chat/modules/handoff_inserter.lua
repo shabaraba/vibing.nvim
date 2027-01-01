@@ -78,6 +78,24 @@ local function prepare_lines(content)
     return nil
   end
 
+  -- 生成結果がセクション境界を壊す形なら丸ごと拒否する。内側の `## ` 見出しや単独の
+  -- `---` 行は抽出側で終端とみなされ、尾が孤児化する上に本文が消えたように見える。
+  -- 見出しだけの出力も、本文が空では抽出が nil を返すため「書けたのに消えた」状態になる。
+  -- 呼び出し側は失敗として最後の正常状態を保持する側に倒れる（`handoff_state` 参照）。
+  local has_body = false
+  for i = 2, #lines do
+    local line = lines[i]
+    if line:match("^##%s") or vim.trim(line) == "---" then
+      return nil
+    end
+    if vim.trim(line) ~= "" then
+      has_body = true
+    end
+  end
+  if not has_body then
+    return nil
+  end
+
   lines = MarkdownFence.normalize(lines)
 
   table.insert(lines, "")
@@ -108,7 +126,9 @@ function M.insert_or_update(buf, content)
   local section_lines = prepare_lines(content)
 
   if not section_lines then
-    notify.error("Invalid handoff-state format: must start with '## handoff-state'")
+    notify.error(
+      "Invalid handoff-state format: must start with '## handoff-state', have a body, and contain no level-2 headings or '---' lines"
+    )
     return false
   end
 

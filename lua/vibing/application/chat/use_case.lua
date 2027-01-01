@@ -197,6 +197,10 @@ local function elide_middle(text, max_chars)
   return vim.fn.strcharpart(text, 0, head) .. "\n(… 中略 …)\n" .. vim.fn.strcharpart(text, len - tail, tail)
 end
 
+-- 引き継ぎ状態の更新も同じ中略規則を使う（`handoff_state.lua`）。要約側だけが直すと
+-- 両者の入力予算の形が静かにずれるため、定義はここに1つだけ置く
+M._elide_middle = elide_middle
+
 ---要約に渡すメッセージを選ぶ。
 ---
 ---ここが `:VibingSummarize` と `title_generator` の分かれ目になる。タイトル生成は

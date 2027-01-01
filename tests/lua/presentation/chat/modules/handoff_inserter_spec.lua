@@ -89,6 +89,20 @@ describe("vibing.presentation.chat.modules.handoff_inserter", function()
     assert.is_nil(summary:find("状態の内容", 1, true))
   end)
 
+  it("rejects generated content that would break the section boundary", function()
+    -- 見出しだけ／内側のレベル2見出し／単独の `---` 行は、抽出で尾が落ちたり本文が
+    -- 消えたように見えたりする。書けてもマーカーだけ進むのが一番悪いので丸ごと拒否する
+    for _, content in ipairs({
+      "## handoff-state",
+      "## handoff-state\n\n- 本文です\n\n## 別の見出し\n- 続きです",
+      "## handoff-state\n\n- 本文です\n\n---\n- 続きです",
+    }) do
+      local buf = plain_chat()
+      assert.is_false(Inserter.insert_or_update(buf, content))
+      assert.is_nil(Inserter.extract(buf))
+    end
+  end)
+
   it("replaces only its own section on update", function()
     local buf = plain_chat()
     assert.is_true(Inserter.insert_or_update(buf, "## handoff-state\n\n- 古い状態"))
