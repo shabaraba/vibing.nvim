@@ -1593,14 +1593,15 @@ chat = {
 
 ## Handoff State
 
-`chat.handoff_state.enabled` (default `false`) keeps a `## handoff-state` section at the top of
-the chat file — next to, and separate from, `## summary` — so a chat can be resumed on a fresh AI
-session without re-reading the whole history. The section always carries the same six parts:
+`chat.handoff_state.enabled` (default `false`) keeps the working state in the chat file's
+frontmatter as `handoff_state`, written as a YAML literal block scalar — separate from the
+`## summary` section in the body — so a chat can be resumed on a fresh AI session without
+re-reading the whole history. The state always carries the same six parts:
 purpose and completion criteria, decisions with their reasons and the rejected alternatives,
 standing constraints and approval scope, what is done and verified, what is unfinished or
 uncertain and next, and the evidence (files, chat passages, issue/PR numbers) behind them. It is
-ordinary Markdown in the chat file: read it, correct it, delete it; the next update takes whatever
-is there as its base.
+Markdown inside the frontmatter block: read it, correct it, delete it (keeping the block
+indentation); the next update takes whatever is there as its base.
 
 ```lua
 chat = {
@@ -1614,13 +1615,14 @@ chat = {
 `:VibingSummarize`) after every successfully completed turn, so it is off by default for the same
 reason `automation.limits.resume` is. The call is not a re-summarisation: it receives the previous
 state plus only the exchanges since then, bounded by the same per-message and total budgets as
-summary generation, and when the model returns the state unchanged the section is left untouched
+summary generation, and when the model returns the state unchanged the field is left untouched
 and only the progress marker moves. The call goes through the same helper channel as
 `:VibingSummarize`, so each backend's own lightweight-call limits apply (see
 `handbook/architecture/lightweight-calls.md`); a failed call changes nothing.
 
-**What is stored where.** The state body lives in the `## handoff-state` section. The frontmatter
-carries only the bookkeeping: `handoff_state_count` (how many exchanges are folded in) and
+**What is stored where.** The state body lives in the frontmatter field `handoff_state` (a YAML
+literal block scalar; the parser's block-scalar support exists for this field). The frontmatter
+also carries the bookkeeping: `handoff_state_count` (how many exchanges are folded in) and
 `handoff_state_hash` (a cumulative fingerprint of all folded exchanges), both written through the
 normal frontmatter parser. The hash is what makes the count trustworthy — if any folded exchange
 was edited by hand and the fingerprint no longer matches, every exchange counts as unreflected
@@ -1628,24 +1630,24 @@ again rather than some being silently skipped. Do not edit the two marker fields
 only makes the next update resend more).
 
 **Failure and races.** A failed, cancelled or rate-limited turn never triggers an update, and a
-failed update call leaves both the section and the marker untouched, so the last good state stands
+failed update call leaves both the field and the marker untouched, so the last good state stands
 and the same exchanges are sent again on the next successful turn. Unreflected exchanges that
 exceed one update's budget fold in oldest-first batches, and the marker advances only over
-exchanges that were actually sent. Editing the section while an update is running discards that
+exchanges that were actually sent. Editing the field while an update is running discards that
 update's result and keeps the edit. Turns that finish while an
 update is in flight are coalesced into one follow-up update, and a write is deferred while the
 next turn is already sending, so the update never lands mid-stream. Nothing here discards a
 session on its own: switching sessions stays a manual `/recall` or `/new-session`, and no turn is
 ever blocked waiting for an update.
 
-**Resuming.** With a `## handoff-state` section present, `/recall` forgets the session and then
+**Resuming.** With a `handoff_state` field present, `/recall` forgets the session and then
 embeds the state plus any exchanges not yet folded into it as the new session's first message,
 instead of asking it to re-read the whole buffer. Unreflected exchanges are included, never
 dropped silently (budget omissions are flagged in the prompt), and if the payload would be too
-large, or there is no section, `/recall` keeps its original full-re-read behaviour. The section
-is not `## summary`: the summary is a human-readable record regenerated from the whole
+large, or there is no field, `/recall` keeps its original full-re-read behaviour. The field is
+not `## summary`: the summary is a human-readable record regenerated from the whole
 conversation, the handoff state is the machine-carried working state updated incrementally, and
-the two sections coexist at the top of the file without either one's update touching the other.
+the body section and the frontmatter field coexist without either one's update touching the other.
 
 ## Diff
 

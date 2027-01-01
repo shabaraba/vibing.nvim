@@ -375,12 +375,12 @@ Type these on their own line in a chat buffer and send with `<CR>`:
 /new-session            Forget the session and start fresh
 /recall                 Forget the session, then resume the work in
                         progress on the agent and model now in the
-                        frontmatter. When the chat has a `## handoff-state`
-                        section (see |vibing-chat-file|) and the payload
+                        frontmatter. When the chat has a `handoff_state`
+                        field (see |vibing-chat-file|) and the payload
                         built from it fits the size limit, the state plus
                         any exchanges not yet folded into it are handed
                         over instead of re-reading the whole chat;
-                        otherwise (no section, or payload too large) the
+                        otherwise (no field, or payload too large) the
                         chat is re-read in full as before
 
 `/allow`, `/deny` and `/ask` accept granular patterns such as `Bash(git:*)`,

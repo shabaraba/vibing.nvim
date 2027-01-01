@@ -65,20 +65,22 @@ Read the linked file before changing that path.
 `handbook/configuration.md` → "Handoff State"; the per-module reasoning lives in
 `application/chat/handoff_state.lua`'s docstring.
 
-- **`## handoff-state` is not `## summary`.** The summary is regenerated from the whole
-  conversation for a human reader; the handoff state is updated incrementally (previous state plus
-  only the unreflected exchanges) for a fresh session to resume from. Neither section's update may
-  touch the other — both end at the next level-2 heading, which is what keeps them apart.
+- **`handoff_state` is not `## summary`.** The summary is a body section regenerated from the
+  whole conversation for a human reader; the handoff state lives in frontmatter as a YAML literal
+  block scalar and is updated incrementally (previous state plus only the unreflected exchanges)
+  for a fresh session to resume from. Neither one's update may touch the other.
 - **The frontmatter marker is count + cumulative fingerprint, and a mismatch means "nothing
   reflected".** `handoff_state_count` alone would silently skip exchanges after a hand edit of the
   history; the hash covers every folded exchange, and any mismatch resends everything. A marker
-  whose section was deleted is likewise ignored and rebuilt from all exchanges.
+  whose field was deleted is likewise ignored and rebuilt from all exchanges. The frontmatter
+  region ends only at a column-0 `---`: indented ones are block-scalar content (`handoff_state`
+  bodies legitimately contain them).
 - **A failed update never advances the marker.** The last good state stands and the same exchanges
   are resent next turn; a result generated over a hand edit made during the call is discarded, not
   saved over the edit. Error, cancelled and rate-limited turns never trigger an update at all.
   Unreflected exchanges beyond one update's budget fold oldest-first in batches — the marker
   advances only over exchanges actually sent, never over omitted ones.
-- **`/recall` falls back, never truncates.** With no section, or a payload over
+- **`/recall` falls back, never truncates.** With no field, or a payload over
   `MAX_RESUME_CHARS`, `/recall` keeps its full-re-read prompt; unreflected exchanges are embedded
   and budget omissions are flagged, never dropped silently. The earlier "summary + head + tail"
   recall rewrite was reverted for exactly that silent truncation — do not reintroduce it.
