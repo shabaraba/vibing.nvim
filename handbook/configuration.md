@@ -1621,16 +1621,18 @@ and only the progress marker moves. The call goes through the same helper channe
 
 **What is stored where.** The state body lives in the `## handoff-state` section. The frontmatter
 carries only the bookkeeping: `handoff_state_count` (how many exchanges are folded in) and
-`handoff_state_hash` (a fingerprint of the last folded exchange), both written through the normal
-frontmatter parser. The hash is what makes the count trustworthy — if the history was edited by
-hand and the fingerprint no longer matches, every exchange counts as unreflected again rather than
-some being silently skipped. Do not edit the two marker fields by hand; deleting them is safe (it
+`handoff_state_hash` (a cumulative fingerprint of all folded exchanges), both written through the
+normal frontmatter parser. The hash is what makes the count trustworthy — if any folded exchange
+was edited by hand and the fingerprint no longer matches, every exchange counts as unreflected
+again rather than some being silently skipped. Do not edit the two marker fields by hand; deleting them is safe (it
 only makes the next update resend more).
 
 **Failure and races.** A failed, cancelled or rate-limited turn never triggers an update, and a
 failed update call leaves both the section and the marker untouched, so the last good state stands
-and the same exchanges are sent again on the next successful turn. Editing the section while an
-update is running discards that update's result and keeps the edit. Turns that finish while an
+and the same exchanges are sent again on the next successful turn. Unreflected exchanges that
+exceed one update's budget fold in oldest-first batches, and the marker advances only over
+exchanges that were actually sent. Editing the section while an update is running discards that
+update's result and keeps the edit. Turns that finish while an
 update is in flight are coalesced into one follow-up update, and a write is deferred while the
 next turn is already sending, so the update never lands mid-stream. Nothing here discards a
 session on its own: switching sessions stays a manual `/recall` or `/new-session`, and no turn is

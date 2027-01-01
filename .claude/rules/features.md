@@ -69,12 +69,15 @@ Read the linked file before changing that path.
   conversation for a human reader; the handoff state is updated incrementally (previous state plus
   only the unreflected exchanges) for a fresh session to resume from. Neither section's update may
   touch the other — both end at the next level-2 heading, which is what keeps them apart.
-- **The frontmatter marker is count + fingerprint, and a mismatch means "nothing reflected".**
-  `handoff_state_count` alone would silently skip exchanges after a hand edit of the history; the
-  hash is checked against the exchange at that count, and any mismatch resends everything.
+- **The frontmatter marker is count + cumulative fingerprint, and a mismatch means "nothing
+  reflected".** `handoff_state_count` alone would silently skip exchanges after a hand edit of the
+  history; the hash covers every folded exchange, and any mismatch resends everything. A marker
+  whose section was deleted is likewise ignored and rebuilt from all exchanges.
 - **A failed update never advances the marker.** The last good state stands and the same exchanges
   are resent next turn; a result generated over a hand edit made during the call is discarded, not
   saved over the edit. Error, cancelled and rate-limited turns never trigger an update at all.
+  Unreflected exchanges beyond one update's budget fold oldest-first in batches — the marker
+  advances only over exchanges actually sent, never over omitted ones.
 - **`/recall` falls back, never truncates.** With no section, or a payload over
   `MAX_RESUME_CHARS`, `/recall` keeps its full-re-read prompt; unreflected exchanges are embedded
   and budget omissions are flagged, never dropped silently. The earlier "summary + head + tail"
