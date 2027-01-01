@@ -36,7 +36,7 @@ local M = {}
 ---@field language? string|{default?: string, chat?: string}
 ---@field storage {location: "project"|"user"|"custom", path: string}
 ---@field frontmatter {cycle: table<string, string[]>} Field name to the values `]v` / `[v` walk
----@field handoff_state {enabled: boolean} Keep the `## handoff-state` section updated after each turn
+---@field handoff_state {enabled: boolean} Keep the frontmatter handoff bundles updated after each turn
 ---@field context {auto_include: boolean, warn_tokens: number, cache_ttl_sec: number, compaction: {enabled: boolean, threshold_tokens: number, focus?: string}}
 ---@field daily_summary Vibing.DailySummaryConfig
 ---@class Vibing.DailySummaryConfig

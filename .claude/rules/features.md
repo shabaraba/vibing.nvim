@@ -66,16 +66,19 @@ Read the linked file before changing that path.
 `application/chat/handoff_state.lua`'s docstring.
 
 - **`handoff_state` is not `## summary`.** The summary is a body section regenerated from the
-  whole conversation for a human reader; the handoff state lives in frontmatter as a YAML literal
-  block scalar and is updated incrementally (previous state plus only the unreflected exchanges)
-  for a fresh session to resume from. Neither one's update may touch the other.
+  whole conversation for a human reader; the handoff state lives in frontmatter as a list of
+  per-purpose bundles (evidence rides on the claim's own line, never as a separate list) and is
+  updated incrementally (previous state plus only the unreflected exchanges)
+  for a fresh session to resume from. Neither one's update may touch the other. The older flat
+  six-field map is still read; the next update rewrites it in bundle form.
 - **The frontmatter marker is count + cumulative fingerprint, and a mismatch means "nothing
-  reflected".** The `count` inside `handoff_state` alone would silently skip exchanges after a
-  hand edit of the history; the `hash` beside it covers every folded exchange, and any mismatch
-  resends everything. A marker whose fields were deleted is likewise ignored and rebuilt from all
-  exchanges. The frontmatter
+  reflected".** The `handoff_state_count` beside `handoff_state` alone would silently skip
+  exchanges after a hand edit of the history; the `handoff_state_hash` beside it covers every
+  folded exchange, and any mismatch resends everything. A marker whose fields were deleted is
+  likewise ignored and rebuilt from all exchanges (the legacy nested `count`/`hash` inside the
+  old map is read the same way). The frontmatter
   region ends only at a column-0 `---`: indented ones are block-scalar content (`handoff_state`
-  bodies legitimately contain them).
+  items legitimately contain them).
 - **A failed update never advances the marker.** The last good state stands and the same exchanges
   are resent next turn; a result generated over a hand edit made during the call is discarded, not
   saved over the edit. Error, cancelled and rate-limited turns never trigger an update at all.

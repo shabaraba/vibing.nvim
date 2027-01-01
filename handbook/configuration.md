@@ -1594,14 +1594,18 @@ chat = {
 ## Handoff State
 
 `chat.handoff_state.enabled` (default `false`) keeps the working state in the chat file's
-frontmatter as `handoff_state`, a nested map of YAML literal block scalars — separate from the
+frontmatter as `handoff_state`, a list of per-purpose bundles — separate from the
 `## summary` section in the body — so a chat can be resumed on a fresh AI session without
-re-reading the whole history. The state always carries the same six parts:
-purpose and completion criteria, decisions with their reasons and the rejected alternatives,
-standing constraints and approval scope, what is done and verified, what is unfinished or
-uncertain and next, and the evidence (files, chat passages, issue/PR numbers) behind them. It is
-Markdown inside the frontmatter block: read it, correct it, delete it (keeping the block
-indentation); the next update takes whatever is there as its base.
+re-reading the whole history. Each bundle carries the same parts for one purpose:
+its purpose and completion criteria, decisions with their reasons and the rejected alternatives,
+standing constraints and approval scope, what is done and verified, and what is unfinished or
+uncertain and next. Evidence (files, chat passages, issue/PR numbers) rides on the line of the
+claim it supports rather than in a list of its own, so a purpose, its progress and its proof can
+be read in one place; a first bundle whose purpose is `全体に共通` holds the constraints and
+decisions that apply to every purpose. Read it, correct it, delete it (keeping the list
+indentation); the next update takes whatever is there as its base. Chats written by an older
+version (a flat map of six fields with the progress marker nested inside) are still read, and the
+next update rewrites them in the bundle form.
 
 ```lua
 chat = {
@@ -1620,15 +1624,15 @@ and only the progress marker moves. The call goes through the same helper channe
 `:VibingSummarize`, so each backend's own lightweight-call limits apply (see
 `handbook/architecture/lightweight-calls.md`); a failed call changes nothing.
 
-**What is stored where.** The state lives in the frontmatter field `handoff_state`, a nested
-map: `purpose`, `decisions`, `constraints`, `done`, `remaining` and `evidence` are YAML literal
-block scalars (the parser's block-scalar support exists for these fields), and `count` / `hash`
-in the same map are the bookkeeping (how many exchanges are folded in, and a cumulative
-fingerprint of all folded exchanges), all written through the normal frontmatter parser in a
-single write. The hash is what makes the count trustworthy — if any folded exchange was edited
-by hand and the fingerprint no longer matches, every exchange counts as unreflected again rather
-than some being silently skipped. Do not edit the two marker fields by hand; deleting them is
-safe (it only makes the next update resend more).
+**What is stored where.** The state lives in the frontmatter field `handoff_state`, a list of
+per-purpose bundles: each bundle is a map with a `purpose` string and `decisions`, `constraints`,
+`done` and `remaining` lists (evidence is written on the claim's own line), and the sibling keys
+`handoff_state_count` / `handoff_state_hash` beside the list are the bookkeeping (how many
+exchanges are folded in, and a cumulative fingerprint of all folded exchanges), all written
+through the normal frontmatter parser in a single write. The hash is what makes the count
+trustworthy — if any folded exchange was edited by hand and the fingerprint no longer matches,
+every exchange counts as unreflected again rather than some being silently skipped. Do not edit
+the two marker fields by hand; deleting them is safe (it only makes the next update resend more).
 
 **Failure and races.** A failed, cancelled or rate-limited turn never triggers an update, and a
 failed update call leaves both the field and the marker untouched, so the last good state stands
