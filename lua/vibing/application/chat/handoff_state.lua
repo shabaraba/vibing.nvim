@@ -7,12 +7,14 @@
 ---
 ---## 保存形式
 ---
----状態本文は frontmatter の `handoff_state`（YAMLリテラルブロックスカラー）に置く。
----本文側セクションの `## summary` とは別物で、要約の全文再生成に引き継ぎ状態を消させない。
----管理情報の `handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`
----（先頭からの累積指紋）もfrontmatterに置き、読み書きは既存の `parse` / `serialize`
----経路（`update_frontmatter`）だけを通す。生成モデルは先頭行 `## handoff-state` 付きで
----出力し、保存時に見出しを取り除く。見出しが無い／本文が空の応答は不正として捨てる。
+---状態は frontmatter の `handoff_state` ネストマップに置く。各項目はYAMLリテラル
+---ブロックスカラーのフィールド（`purpose` / `decisions` / `constraints` / `done` /
+---`remaining` / `evidence`）、管理情報は同じマップの `count`（反映済みの交換件数）と
+---`hash`（先頭からの累積指紋）。読み書きは既存の `parse` / `serialize` 経路
+---（`update_frontmatter`）だけを通す。生成モデルは先頭行 `## handoff-state` 付きの
+---見出しつきMarkdownで出力し、保存時に項目へ分割する。見出しが無い／本文が空／
+---6節が揃わない応答は不正として捨てる。本文側セクションの `## summary` とは別物で、
+---要約の全文再生成に引き継ぎ状態を消させない。
 ---「交換」とは user メッセージ1通とそれに続く assistant 応答の組で、assistant の無い交換
 ---（失敗・キャンセルされたターン）は未完了として数えない。
 ---
@@ -209,8 +211,9 @@ end
 ---@param exchanges {role: string, content: string}[][]
 ---@return integer upto 反映済みの交換件数
 function M._reflected_upto(frontmatter, exchanges)
-  local count = math.floor(tonumber(frontmatter.handoff_state_count) or 0)
-  local hash = frontmatter.handoff_state_hash
+  local marker = type(frontmatter.handoff_state) == "table" and frontmatter.handoff_state or {}
+  local count = math.floor(tonumber(marker.count) or 0)
+  local hash = marker.hash
 
   if count == 0 and hash == nil then
     return 0
@@ -459,16 +462,92 @@ local function read_frontmatter(chat_buffer)
   return {}
 end
 
----frontmatter から状態本文（見出しを除いた形）を読む。無ければ nil。
+---状態の6項目と、frontmatter上のフィールド名・見出しの対応。
+---保存形はネストマップ `handoff_state: {purpose, decisions, constraints, done, remaining, evidence, count, hash}`。
+---モデルの入出力は今まで通り見出しつきMarkdownで、保存時にここで分割し、読み戻すときに再結合する。
+local SECTION_FIELDS = {
+  { key = "purpose", heading = "目的・完了条件" },
+  { key = "decisions", heading = "決定と理由／却下案" },
+  { key = "constraints", heading = "有効な制約と承認範囲" },
+  { key = "done", heading = "実施・検証済み事項" },
+  { key = "remaining", heading = "未完了・不確実性と次の作業" },
+  { key = "evidence", heading = "根拠" },
+}
+
 ---@param chat_buffer table
----@return string?
-local function read_state(chat_buffer)
+---@return table handoff_state マップ（無ければ空テーブル）
+local function read_state_map(chat_buffer)
   local value = read_frontmatter(chat_buffer).handoff_state
-  if type(value) ~= "string" or vim.trim(value) == "" then
-    return nil
+  if type(value) ~= "table" then
+    return {}
   end
   return value
 end
+
+---ネストマップから見出しつき本文を再結合する。全フィールドが空なら nil。
+---@param map table
+---@return string?
+local function reassemble_state(map)
+  local parts = {}
+  local any = false
+  for _, section in ipairs(SECTION_FIELDS) do
+    local value = map[section.key]
+    local text = type(value) == "string" and vim.trim(value) or ""
+    if text ~= "" then
+      any = true
+    else
+      text = "- なし"
+    end
+    parts[#parts + 1] = "### " .. section.heading .. "\n\n" .. text
+  end
+  if not any then
+    return nil
+  end
+  return table.concat(parts, "\n\n")
+end
+
+---frontmatter から状態本文（見出しつきで再結合した形）を読む。無ければ nil。
+---@param chat_buffer table
+---@return string?
+local function read_state(chat_buffer)
+  return reassemble_state(read_state_map(chat_buffer))
+end
+
+---見出しつき本文を6フィールドへ分割する（`_state_body` の検証を通ったものが対象）。
+---@param body string
+---@return table<string, string> fields
+local function fields_of(body)
+  local heading_to_key = {}
+  for _, section in ipairs(SECTION_FIELDS) do
+    heading_to_key[section.heading] = section.key
+  end
+
+  local fields = {}
+  local current = nil
+  local buf = {}
+  local function flush()
+    if current then
+      fields[current] = vim.trim(table.concat(buf, "\n"))
+    end
+    buf = {}
+  end
+
+  for _, line in ipairs(vim.split(body, "\n", { plain = true })) do
+    local heading = vim.trim(line):match("^###%s+(.-)%s*$")
+    local key = heading and heading_to_key[heading]
+    if key then
+      flush()
+      current = key
+    else
+      buf[#buf + 1] = line
+    end
+  end
+  flush()
+
+  return fields
+end
+
+M._fields_of = fields_of
 
 ---生成結果から保存する本文を取り出す。先頭行の見出しが無い、または本文が空なら nil。
 ---@param content string?
@@ -500,14 +579,10 @@ function M._state_body(content)
 
   -- 6節が順に揃っていることまで見る。見出しだけ通して中身が無い応答を保存すると、
   -- 直前の正常状態（制約を含む）を壊してマーカーだけ進むことになるため
-  local required = {
-    "目的・完了条件",
-    "決定と理由／却下案",
-    "有効な制約と承認範囲",
-    "実施・検証済み事項",
-    "未完了・不確実性と次の作業",
-    "根拠",
-  }
+  local required = {}
+  for _, section in ipairs(SECTION_FIELDS) do
+    required[#required + 1] = section.heading
+  end
   local next_required = 1
   for line in body:gmatch("[^\n]+") do
     local heading = vim.trim(line):match("^###%s+(.-)%s*$")
@@ -525,14 +600,28 @@ function M._state_body(content)
   return body
 end
 
+---@param fields table<string, string>
+---@param count integer
+---@param prefix_hash string
+---@return table
+local function merged_handoff(fields, count, prefix_hash)
+  local value = {}
+  for key, field_value in pairs(fields) do
+    value[key] = field_value
+  end
+  value.count = count
+  value.hash = prefix_hash
+  return value
+end
+
 ---書き込み後の frontmatter が走査上限内に収まるか。収まらない本文を書くと、
 ---次回以降 `buffer_region` が nil になりチャット自体が読めなくなるため、先に弾く。
 ---@param chat_buffer table
----@param body string
+---@param fields table<string, string>
 ---@param count integer
 ---@param prefix_hash string
 ---@return boolean
-local function fits_frontmatter(chat_buffer, body, count, prefix_hash)
+local function fits_frontmatter(chat_buffer, fields, count, prefix_hash)
   local Frontmatter = require("vibing.infrastructure.storage.frontmatter")
   local Yaml = require("vibing.core.utils.yaml")
 
@@ -540,39 +629,25 @@ local function fits_frontmatter(chat_buffer, body, count, prefix_hash)
   for key, value in pairs(read_frontmatter(chat_buffer)) do
     prospective[key] = value
   end
-  prospective.handoff_state = body
-  prospective.handoff_state_count = count
-  prospective.handoff_state_hash = prefix_hash
+  prospective.handoff_state = merged_handoff(fields, count, prefix_hash)
 
   return #Yaml.encode(prospective) + 2 <= Frontmatter.SCAN_CEILING
 end
 
----状態本文を frontmatter に書く。
+---6項目とマーカー（count/hash）を1回の書き込みでfrontmatterに置く。
+---本文とマーカーを別々に書くと、途中で失敗したときに不揃いな組が残るため1回にまとめる。
+---update_frontmatter は失敗を例外ではなく false で返す（frontmatter が消えた等）。
+---pcall の成否だけ見ると「書けた」ことになり、警告なしに何も残らないため戻り値を見る。
 ---@param chat_buffer table
----@param body string
----@return boolean
-local function write_state(chat_buffer, body)
-  local ok, written = pcall(function()
-    return chat_buffer:update_frontmatter("handoff_state", body, false)
-  end)
-  return ok and written == true
-end
-
----反映済みマーカーを進める。失敗しても状態本文は正しい（次回同じ交換が再送されるだけ）。
----@param chat_buffer table
+---@param fields table<string, string>
 ---@param count integer
 ---@param prefix_hash string 先頭から count 件までの累積指紋
 ---@return boolean
-local function advance_marker(chat_buffer, count, prefix_hash)
-  -- update_frontmatter は失敗を例外ではなく false で返す（frontmatter が消えた等）。
-  -- pcall の成否だけ見ると「書けた」ことになり、警告なしにマーカーが残らない
-  local ok_count, count_written = pcall(function()
-    return chat_buffer:update_frontmatter("handoff_state_count", count, false)
+local function write_handoff(chat_buffer, fields, count, prefix_hash)
+  local ok, written = pcall(function()
+    return chat_buffer:update_frontmatter("handoff_state", merged_handoff(fields, count, prefix_hash), false)
   end)
-  local ok_hash, hash_written = pcall(function()
-    return chat_buffer:update_frontmatter("handoff_state_hash", prefix_hash, false)
-  end)
-  return ok_count and count_written == true and ok_hash and hash_written == true
+  return ok and written == true
 end
 
 ---@param buf number
@@ -642,7 +717,7 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
   end
 
   if previous and body == vim.trim(previous) then
-    if not advance_marker(chat_buffer, target_count, target_hash) then
+    if not write_handoff(chat_buffer, fields_of(body), target_count, target_hash) then
       notify.warn("could not record the handoff-state progress marker", "Chat")
     end
     -- 本文は変えないがマーカーはバッファ上だけ進んでいる。ここで保存しないと、
@@ -655,18 +730,15 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  if not fits_frontmatter(chat_buffer, body, target_count, target_hash) then
+  local fields = fields_of(body)
+  if not fits_frontmatter(chat_buffer, fields, target_count, target_hash) then
     notify.warn("handoff-state is too large for the frontmatter; keeping the previous state", "Chat")
     return
   end
 
-  if not write_state(chat_buffer, body) then
+  if not write_handoff(chat_buffer, fields, target_count, target_hash) then
     notify.warn("could not write the handoff-state; keeping the previous state", "Chat")
     return
-  end
-
-  if not advance_marker(chat_buffer, target_count, target_hash) then
-    notify.warn("could not record the handoff-state progress marker", "Chat")
   end
 
   vim.schedule(function()

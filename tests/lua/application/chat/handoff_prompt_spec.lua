@@ -18,10 +18,16 @@ describe("chat_handoff_state prompt", function()
     local body = assert(HandoffState._state_body(example), "example was rejected as malformed")
     assert.is_nil(body:match("^##%s"), "the stored body must not keep the level-2 heading")
 
-    local once = Yaml.decode(Yaml.encode({ handoff_state = body })).handoff_state
+    -- 保存形はネストマップ。分割して書き戻しても全項目が一致する
+    local fields = HandoffState._fields_of(body)
+    for _, key in ipairs({ "purpose", "decisions", "constraints", "done", "remaining", "evidence" }) do
+      assert.is_truthy(fields[key] and fields[key] ~= "", "example lost the field: " .. key)
+    end
+
+    local once = Yaml.decode(Yaml.encode({ handoff_state = fields })).handoff_state
     local twice = Yaml.decode(Yaml.encode({ handoff_state = once })).handoff_state
-    assert.equals(body, once)
-    assert.equals(body, twice)
+    assert.same(fields, once)
+    assert.same(fields, twice)
 
     local lines = vim.split(body, "\n", { plain = true })
     local example_lines = vim.split(example, "\n", { plain = true })

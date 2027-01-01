@@ -263,6 +263,20 @@ describe("yaml literal block scalars", function()
     assert.equals("  alpha\nbeta", Yaml.decode({ "note: |-2", "    alpha", "  beta" }).note)
   end)
 
+  it("round-trips a nested map of block scalars with scalar siblings", function()
+    -- `handoff_state` の実形。ネストしたマップの値でもブロック化され、そのまま戻る
+    local original = {
+      handoff_state = {
+        purpose = "- 直す\n\n---\n- 続き",
+        constraints = "- commit/push/PRはしない",
+        count = 12,
+        hash = "abc123",
+      },
+    }
+
+    assert.same(original, Yaml.decode(Yaml.encode(original)))
+  end)
+
   it("writes multiline sequence items as block scalars", function()
     assert.same(
       { "items:", "  - |-", "    alpha", "    beta", "  - gamma" },
