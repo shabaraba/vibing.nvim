@@ -1,5 +1,5 @@
 ---@class Vibing.Application.Chat.HandoffState
----引き継ぎ状態（`## handoff-state`）の増分更新と、`/recall` への受け渡し。
+---引き継ぎ状態（frontmatter の `handoff_state`）の増分更新と、`/recall` への受け渡し。
 ---
 ---目的は「AI セッションを細かく捨てても、同じチャットファイルの状態を読んでそのまま作業を
 ---続けられる」こと。全文を毎回読み直す既存の `/recall`（`vibing-chat-recall` スキル経由）は
@@ -7,10 +7,12 @@
 ---
 ---## 保存形式
 ---
----状態本文はチャット先頭の `## handoff-state` セクション（`handoff_inserter`。`## summary`
----とは別物で、要約の全文再生成に引き継ぎ状態を消させない）。管理情報は frontmatter に
----`handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`（先頭からの累積指紋）
----を置き、読み書きは既存の `parse` / `serialize` 経路（`update_frontmatter`）だけを通す。
+---状態本文は frontmatter の `handoff_state`（YAMLリテラルブロックスカラー）に置く。
+---本文側セクションの `## summary` とは別物で、要約の全文再生成に引き継ぎ状態を消させない。
+---管理情報の `handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`
+---（先頭からの累積指紋）もfrontmatterに置き、読み書きは既存の `parse` / `serialize`
+---経路（`update_frontmatter`）だけを通す。生成モデルは先頭行 `## handoff-state` 付きで
+---出力し、保存時に見出しを取り除く。見出しが無い／本文が空の応答は不正として捨てる。
 ---「交換」とは user メッセージ1通とそれに続く assistant 応答の組で、assistant の無い交換
 ---（失敗・キャンセルされたターン）は未完了として数えない。
 ---
@@ -21,13 +23,13 @@
 ---入力は前回状態と新規交換ぶんだけに収まる。制約・決定の喪失は、プロンプト側で「明示的に
 ---覆された場合だけ直し、文言をコピーして持ち越す」と固定し、構造側では反映済みマーカーを
 ---進めない限り同じ交換を再送する（更新に失敗したら次ターンで同じ交換がもう一度渡る）ことで
----二重に防ぐ。状態が前回と同一ならセクションは書き換えず、マーカーだけ進める。
+---二重に防ぐ。状態が前回と同一なら状態は書き換えず、マーカーだけ進める。
 ---
 ---## 失敗・競合の扱い
 ---
----- 更新呼び出しが失敗／エラーを返したら、セクションもマーカーも触らない。最後の正常状態が
+---- 更新呼び出しが失敗／エラーを返したら、状態もマーカーも触らない。最後の正常状態が
 ---  そのまま残り、未反映の交換は次ターン以降に再送される。
----- 生成中にユーザーがセクションを手で編集したら、結果を捨ててマーカーを進めない。
+---- 生成中にユーザーが状態を手で編集したら、結果を捨ててマーカーを進めない。
 ---  手編集を「最新」として誤保存しないためのもので、次回の更新は手編集後の本文を土台にする。
 ---- エラー・キャンセルで終わったターンはその場では更新しない。ただ、その交換は次に成功した
 ---  ターンの更新では未反映分として渡る（ユーザーの依頼文は目的・制約の根拠になりうるため）。
@@ -40,7 +42,7 @@
 ---  全交換を未反映として扱う。黙って反映済みにしていたら、その間の作業が引き継ぎから落ちる。
 ---- 未反映分が予算を超えるときは古い順の連続した範囲だけを畳み、マーカーもその末尾まで
 ---  しか進めない。落とした分を反映済みにすると二度と現れないため（残りは次回に渡る）。
----- セクションを消してもマーカーだけ残ることがある。その場合は参照先が無いのでマーカーを
+---- 状態を消してもマーカーだけ残ることがある。その場合は参照先が無いのでマーカーを
 ---  受け付けず、全交換から作り直す。
 ---
 ---## コストと既定値
@@ -433,6 +435,58 @@ local function read_frontmatter(chat_buffer)
   return {}
 end
 
+---frontmatter から状態本文（見出しを除いた形）を読む。無ければ nil。
+---@param chat_buffer table
+---@return string?
+local function read_state(chat_buffer)
+  local value = read_frontmatter(chat_buffer).handoff_state
+  if type(value) ~= "string" or vim.trim(value) == "" then
+    return nil
+  end
+  return value
+end
+
+---生成結果から保存する本文を取り出す。先頭行の見出しが無い、または本文が空なら nil。
+---@param content string?
+---@return string?
+function M._state_body(content)
+  if type(content) ~= "string" then
+    return nil
+  end
+
+  local lines = vim.split(content, "\n", { plain = true })
+  while #lines > 0 and vim.trim(lines[1]) == "" do
+    table.remove(lines, 1)
+  end
+  while #lines > 0 and vim.trim(lines[#lines]) == "" do
+    table.remove(lines)
+  end
+  if #lines == 0 or not lines[1]:lower():match("^##%s*handoff%-state") then
+    return nil
+  end
+  table.remove(lines, 1)
+  while #lines > 0 and vim.trim(lines[1]) == "" do
+    table.remove(lines, 1)
+  end
+
+  local body = vim.trim(table.concat(lines, "\n"))
+  if body == "" then
+    return nil
+  end
+  return body
+end
+
+---状態本文を frontmatter に書く。
+---@param chat_buffer table
+---@param body string
+---@return boolean
+local function write_state(chat_buffer, body)
+  local ok, written = pcall(function()
+    return chat_buffer:update_frontmatter("handoff_state", body, false)
+  end)
+  return ok and written == true
+end
+
 ---反映済みマーカーを進める。失敗しても状態本文は正しい（次回同じ交換が再送されるだけ）。
 ---@param chat_buffer table
 ---@param count integer
@@ -462,10 +516,10 @@ local function save_buffer(buf)
   pcall(FileManager.save_buffer, buf)
 end
 
----生成完了時の後始末。`snapshot` は生成開始時点で読んだセクション本文の指紋。
+---生成完了時の後始末。`snapshot` は生成開始時点で読んだ状態本文の指紋。
 ---@param chat_buffer table
 ---@param snapshot_hash string
----@param previous string? 生成開始時点のセクション本文（変化なし判定用）
+---@param previous string? 生成開始時点の状態本文（変化なし判定用）
 ---@param target_count integer この更新で反映済みにすべき交換件数
 ---@param target_hash string target_count までの累積指紋
 ---@param response table? アダプタの応答
@@ -493,8 +547,7 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
-  local current = HandoffInserter.extract(buf)
+  local current = read_state(chat_buffer)
   if sha256(current or "") ~= snapshot_hash then
     notify.warn(
       "handoff-state was edited while updating; keeping your edit (new exchanges fold in on the next turn)",
@@ -511,8 +564,13 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  local content = response.content
-  if previous and vim.trim(content) == vim.trim(previous) then
+  local body = M._state_body(response.content)
+  if not body then
+    notify.warn("handoff-state update returned an invalid format; keeping the previous state", "Chat")
+    return
+  end
+
+  if previous and body == vim.trim(previous) then
     if not advance_marker(chat_buffer, target_count, target_hash) then
       notify.warn("could not record the handoff-state progress marker", "Chat")
     end
@@ -526,8 +584,8 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  if not HandoffInserter.insert_or_update(buf, content) then
-    notify.warn("could not write the handoff-state section; keeping the previous state", "Chat")
+  if not write_state(chat_buffer, body) then
+    notify.warn("could not write the handoff-state; keeping the previous state", "Chat")
     return
   end
 
@@ -570,9 +628,8 @@ function M._start_update(chat_buffer, opts)
   local exchanges = M._exchanges(conversation)
   local upto = M._reflected_upto(read_frontmatter(chat_buffer), exchanges)
 
-  local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
-  local previous = HandoffInserter.extract(buf)
-  -- セクションが無い（消された）のにマーカーだけ残っていると、参照先のない件数を信じて
+  local previous = read_state(chat_buffer)
+  -- 状態が無い（消された）のにマーカーだけ残っていると、参照先のない件数を信じて
   -- 途中の交換を飛ばし、その分を二度と状態に入れられない。状態が無ければ作り直しとして
   -- マーカーを受け付けず、全交換を初回（previous なし）として渡す
   if not previous then
@@ -665,10 +722,9 @@ function M._resume_payload(chat_buffer)
     return nil, "no valid chat buffer"
   end
 
-  local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
-  local state = HandoffInserter.extract(chat_buffer.buf)
+  local state = read_state(chat_buffer)
   if not state then
-    return nil, "no handoff-state section"
+    return nil, "no handoff_state in frontmatter"
   end
 
   local ok, conversation = pcall(function()
@@ -684,10 +740,10 @@ function M._resume_payload(chat_buffer)
   local parts = {
     "The AI session was reset for this chat. Resume from the handoff state below instead of "
       .. "re-reading the whole chat buffer: do not fetch the full buffer. The state is the "
-      .. "`## handoff-state` section of this chat file, kept up to date on each completed turn "
-      .. "and editable there by hand.",
+      .. "`handoff_state` field in this chat file's frontmatter, kept up to date on each "
+      .. "completed turn and editable there by hand.",
     "```markdown",
-    state,
+    "## handoff-state\n\n" .. state,
     "```",
   }
 

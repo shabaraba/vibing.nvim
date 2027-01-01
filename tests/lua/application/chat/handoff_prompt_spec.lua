@@ -1,42 +1,31 @@
--- Gates the `chat_handoff_state` template against the parser that consumes its output,
--- the same contract `summary_prompt_spec` pins for `chat_summary`: the example block is fed
--- to the real `insert_or_update` twice, because a stray level-2 heading in the body only
--- bites on the update path, where the section search ends the section at that heading and
--- orphans the tail of the previous state.
+-- Gates the `chat_handoff_state` template against the storage that consumes its output.
+-- The example block is run through the real `_state_body` extraction and a YAML block-scalar
+-- round trip twice: the first pins that the example is accepted and its heading stripped, the
+-- second that what was stored survives being read back and written again unchanged (frontmatter
+-- is re-encoded on every field update, so a lossy round trip would erode the state turn by turn).
 
 local PromptLoader = require("vibing.core.utils.prompt_loader")
-local HandoffInserter = require("vibing.presentation.chat.modules.handoff_inserter")
 local HandoffState = require("vibing.application.chat.handoff_state")
+local Yaml = require("vibing.core.utils.yaml")
 
 describe("chat_handoff_state prompt", function()
   local template = assert(PromptLoader.load("chat_handoff_state"))
   local example = template:match("```markdown\n(.-)\n```")
 
-  local function occurrences(lines, needle)
-    local n = 0
-    for _, line in ipairs(lines) do
-      if line == needle then
-        n = n + 1
-      end
-    end
-    return n
-  end
-
-  it("demonstrates an example the handoff inserter keeps whole across a re-run", function()
+  it("demonstrates an example the storage keeps whole across a re-encode", function()
     assert.is_truthy(example, "no ```markdown example block found in the template")
 
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "# Vibing Chat", "", "---" })
+    local body = assert(HandoffState._state_body(example), "example was rejected as malformed")
+    assert.is_nil(body:match("^##%s"), "the stored body must not keep the level-2 heading")
 
-    assert.is_true(HandoffInserter.insert_or_update(buf, example), "first insert was rejected")
-    assert.is_true(HandoffInserter.insert_or_update(buf, example), "re-insert was rejected")
+    local once = Yaml.decode(Yaml.encode({ handoff_state = body })).handoff_state
+    local twice = Yaml.decode(Yaml.encode({ handoff_state = once })).handoff_state
+    assert.equals(body, once)
+    assert.equals(body, twice)
 
-    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local lines = vim.split(body, "\n", { plain = true })
     local example_lines = vim.split(example, "\n", { plain = true })
-    local tail = example_lines[#example_lines]
-    assert.equals(1, occurrences(lines, tail), "the example's tail was orphaned by the update path")
-
-    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.equals(example_lines[#example_lines], lines[#lines], "the example's tail was lost in storage")
   end)
 
   it("keeps all six sections the format exists for, in order", function()
@@ -60,7 +49,7 @@ describe("chat_handoff_state prompt", function()
   end)
 
   it("binds previous state and new exchange without leaving template variables behind", function()
-    local prompt = assert(HandoffState._build_prompt("## handoff-state\n\n- 前回の状態", {
+    local prompt = assert(HandoffState._build_prompt("### 目的・完了条件\n\n- 前回の状態", {
       { role = "user", content = "新しい依頼です" },
       { role = "assistant", content = "新しい回答です" },
     }))

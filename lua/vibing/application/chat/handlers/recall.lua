@@ -11,7 +11,7 @@ local RECALL_PROMPT = "Re-read this chat's own buffer to restore the conversatio
 ---session_idは捨てる。別のバックエンドやモデルは前のセッションを再開できないので、
 ---文脈はバッファから組み直す
 ---
----引き継ぎ状態（`## handoff-state`）があるチャットでは、全文の読み直しではなく状態＋
+---引き継ぎ状態（frontmatter の `handoff_state`）があるチャットでは、全文の読み直しではなく状態＋
 ---未反映の交換だけをプロンプトに埋め込んで渡す。状態が無い・大きすぎる場合は従来の
 ---全文読み直しに落とす（`/recall` の既存用途はそのまま保つ）。
 ---@param _ string[]

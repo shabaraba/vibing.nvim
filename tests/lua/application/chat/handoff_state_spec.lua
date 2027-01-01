@@ -1,4 +1,4 @@
--- 引き継ぎ状態（`## handoff-state`）の増分更新。
+-- 引き継ぎ状態（frontmatter の `handoff_state`）の増分更新。
 --
 -- 固定するのは結果の形ではなく契約: 正常終了した交換だけが反映されること、失敗時は
 -- 前の状態が残ること、生成中の手編集・次ターンとの競合で最新状態を壊さないこと、
@@ -6,7 +6,6 @@
 
 describe("handoff_state", function()
   local HandoffState = require("vibing.application.chat.handoff_state")
-  local Inserter = require("vibing.presentation.chat.modules.handoff_inserter")
   local buffers = {}
   local original_prompt_loader
 
@@ -73,6 +72,10 @@ describe("handoff_state", function()
       return true
     end
     return cb
+  end
+
+  local function state_of(cb)
+    return cb.frontmatter.handoff_state
   end
 
   local function sync_adapter(response)
@@ -196,7 +199,7 @@ describe("handoff_state", function()
 
       assert.is_false(handled)
       assert.equals(0, #adapter.calls)
-      assert.is_nil(Inserter.extract(cb.buf))
+      assert.is_nil(state_of(cb))
     end)
 
     it("writes the first state and advances the marker on success", function()
@@ -211,7 +214,7 @@ describe("handoff_state", function()
       assert.is_truthy(adapter.calls[1].prompt:find("最初の依頼です", 1, true))
       assert.is_truthy(adapter.calls[1].prompt:find("なし — 初回", 1, true))
 
-      local written = Inserter.extract(cb.buf)
+      local written = state_of(cb)
       assert.is_truthy(written)
       assert.is_truthy(written:find("テストを直す", 1, true))
       assert.equals(1, cb.frontmatter.handoff_state_count)
@@ -318,7 +321,7 @@ describe("handoff_state", function()
         config = enabled_config,
         adapter = sync_adapter({ content = state("- 良い状態") }),
       })
-      local before = Inserter.extract(cb.buf)
+      local before = state_of(cb)
 
       cb.conversation = join_conversation(
         exchange("最初の依頼です", "最初の回答です"),
@@ -329,14 +332,19 @@ describe("handoff_state", function()
         adapter = sync_adapter({ error = "usage limit reached" }),
       })
 
-      assert.equals(before, Inserter.extract(cb.buf))
+      assert.equals(before, state_of(cb))
       assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("warns when the marker writer reports failure by returning false instead of raising", function()
       local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
-      -- 実物の update_frontmatter は frontmatter が消えた場合に例外でなく false を返す
-      cb.update_frontmatter = function()
+      -- 実物の update_frontmatter は frontmatter が消えた場合に例外でなく false を返す。
+      -- ここでは状態本文だけは書け、マーカー2件だけが失敗する形にする
+      cb.update_frontmatter = function(_, key, value)
+        if key == "handoff_state" then
+          cb.frontmatter.handoff_state = value
+          return true
+        end
         return false
       end
 
@@ -417,25 +425,12 @@ describe("handoff_state", function()
 
       assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
 
-      -- 生成中にユーザーが手でセクションを書き入れた
-      local lines = vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false)
-      local separator
-      for i, line in ipairs(lines) do
-        if i > 4 and line == "---" then
-          separator = i
-          break
-        end
-      end
-      vim.api.nvim_buf_set_lines(cb.buf, separator - 1, separator - 1, false, {
-        "",
-        "## handoff-state",
-        "",
-        "- 手編集です",
-      })
+      -- 生成中にユーザーが状態を手で書き換えた
+      cb.frontmatter.handoff_state = "- 手編集です"
 
       adapter.complete({ content = state("- 自動生成です") })
 
-      local kept = Inserter.extract(cb.buf)
+      local kept = state_of(cb)
       assert.is_truthy(kept)
       assert.is_truthy(kept:find("手編集です", 1, true))
       assert.is_nil(kept:find("自動生成です", 1, true))
@@ -448,20 +443,7 @@ describe("handoff_state", function()
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
       -- 生成中に手編集が入り、さらに別のターンの完了が溜まる
-      local lines = vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false)
-      local separator
-      for i, line in ipairs(lines) do
-        if i > 4 and line == "---" then
-          separator = i
-          break
-        end
-      end
-      vim.api.nvim_buf_set_lines(cb.buf, separator - 1, separator - 1, false, {
-        "",
-        "## handoff-state",
-        "",
-        "- 手編集です",
-      })
+      cb.frontmatter.handoff_state = "- 手編集です"
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
       adapter.complete({ content = state("- 自動生成です") })
@@ -473,29 +455,21 @@ describe("handoff_state", function()
       assert.is_truthy(adapter.calls[2]:find("手編集です", 1, true))
 
       adapter.complete({ content = state("- 編集を土台にした状態") })
-      local kept = Inserter.extract(cb.buf)
+      local kept = state_of(cb)
       assert.is_truthy(kept:find("編集を土台にした状態", 1, true))
       assert.is_nil(kept:find("自動生成です", 1, true))
       assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("skips the update without a model call when the previous state is oversized", function()
-      local lines = {
-        "---",
-        "vibing.nvim: true",
-        "---",
-        "# Vibing Chat",
-        "",
-        "## handoff-state",
-        "",
-      }
+      local body_lines = {}
       for _ = 1, 3000 do
-        lines[#lines + 1] = "- " .. string.rep("あ", 40)
+        body_lines[#body_lines + 1] = "- " .. string.rep("あ", 40)
       end
-      lines[#lines + 1] = ""
-      lines[#lines + 1] = "---"
-      lines[#lines + 1] = "## User"
-      local cb = chat_buffer({ lines = lines, conversation = exchange("依頼", "回答") })
+      local cb = chat_buffer({
+        conversation = exchange("依頼", "回答"),
+        frontmatter = { handoff_state = table.concat(body_lines, "\n") },
+      })
       local adapter = sync_adapter({ content = state("- 状態") })
 
       local handled = HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
@@ -532,7 +506,7 @@ describe("handoff_state", function()
 
       adapter.complete({ content = state("- 二回目の状態") })
       assert.equals(3, cb.frontmatter.handoff_state_count)
-      assert.is_truthy(Inserter.extract(cb.buf):find("二回目の状態", 1, true))
+      assert.is_truthy(state_of(cb):find("二回目の状態", 1, true))
     end)
 
     it("defers the write while the next turn is already sending", function()
@@ -542,14 +516,14 @@ describe("handoff_state", function()
 
       cb.sending = true
       adapter.complete({ content = state("- 生成された状態") })
-      assert.is_nil(Inserter.extract(cb.buf))
+      assert.is_nil(state_of(cb))
       assert.is_nil(cb.frontmatter.handoff_state_count)
 
       cb.sending = false
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
       assert.equals(2, #adapter.calls)
       adapter.complete({ content = state("- 生成された状態") })
-      assert.is_truthy(Inserter.extract(cb.buf):find("生成された状態", 1, true))
+      assert.is_truthy(state_of(cb):find("生成された状態", 1, true))
       assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
   end)
@@ -561,30 +535,12 @@ describe("handoff_state", function()
         exchange("二番目の依頼です", "二番目の回答です")
       )
       local exchanges = HandoffState._exchanges(conversation)
-      local lines = {
-        "---",
-        "vibing.nvim: true",
-        "---",
-        "# Vibing Chat",
-        "",
-        "## handoff-state",
-        "",
-        "- 状態の要点です",
-        "",
-        "### 有効な制約と承認範囲",
-        "",
-        "- commit/push/PRはしない",
-        "",
-        "---",
-        "## User",
-        "draft",
-      }
       return chat_buffer({
-        lines = lines,
         conversation = conversation,
         frontmatter = {
           handoff_state_count = 1,
           handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
+          handoff_state = "### 目的・完了条件\n\n- 状態の要点です\n\n### 有効な制約と承認範囲\n\n- commit/push/PRはしない",
         },
       })
     end
@@ -607,24 +563,11 @@ describe("handoff_state", function()
       )
       local exchanges = HandoffState._exchanges(conversation)
       local cb = chat_buffer({
-        lines = {
-          "---",
-          "vibing.nvim: true",
-          "---",
-          "# Vibing Chat",
-          "",
-          "## handoff-state",
-          "",
-          "- 状態の要点です",
-          "",
-          "---",
-          "## User",
-          "draft",
-        },
         conversation = conversation,
         frontmatter = {
           handoff_state_count = 2,
           handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
+          handoff_state = "- 状態の要点です",
         },
       })
 
@@ -637,7 +580,7 @@ describe("handoff_state", function()
       assert.is_nil(payload:find("二番目の依頼です", 1, true))
     end)
 
-    it("returns nil without a section (legacy full re-read takes over)", function()
+    it("returns nil without a handoff_state field (legacy full re-read takes over)", function()
       local cb = chat_buffer({ conversation = exchange("依頼", "回答") })
       assert.is_nil(HandoffState.resume_payload(cb))
     end)
@@ -651,24 +594,11 @@ describe("handoff_state", function()
       conversation[#conversation + 1] = { role = "user", content = "未回答の依頼です" }
       local exchanges = HandoffState._exchanges(conversation)
       local cb = chat_buffer({
-        lines = {
-          "---",
-          "vibing.nvim: true",
-          "---",
-          "# Vibing Chat",
-          "",
-          "## handoff-state",
-          "",
-          "- 状態の要点です",
-          "",
-          "---",
-          "## User",
-          "draft",
-        },
         conversation = conversation,
         frontmatter = {
           handoff_state_count = 1,
           handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
+          handoff_state = "- 状態の要点です",
         },
       })
 
@@ -692,22 +622,14 @@ describe("handoff_state", function()
     end)
 
     it("returns nil when the payload would be too large", function()
-      local lines = {
-        "---",
-        "vibing.nvim: true",
-        "---",
-        "# Vibing Chat",
-        "",
-        "## handoff-state",
-        "",
-      }
+      local body_lines = {}
       for _ = 1, 3000 do
-        lines[#lines + 1] = "- " .. string.rep("あ", 40)
+        body_lines[#body_lines + 1] = "- " .. string.rep("あ", 40)
       end
-      lines[#lines + 1] = ""
-      lines[#lines + 1] = "---"
-      lines[#lines + 1] = "## User"
-      local cb = chat_buffer({ lines = lines, conversation = exchange("依頼", "回答") })
+      local cb = chat_buffer({
+        conversation = exchange("依頼", "回答"),
+        frontmatter = { handoff_state = table.concat(body_lines, "\n") },
+      })
       assert.is_nil(HandoffState.resume_payload(cb))
     end)
   end)
@@ -722,11 +644,15 @@ describe("handoff_state", function()
     local updated = Frontmatter.update(content, {
       handoff_state_count = 3,
       handoff_state_hash = "abc123",
+      handoff_state = "### 目的・完了条件\n\n- 直す\n\n---\n\n## メモ\n- 続き",
     })
 
     local data = Frontmatter.parse(updated)
     assert.equals(3, data.handoff_state_count)
     assert.equals("abc123", data.handoff_state_hash)
+    -- 本文はブロックスカラーで往復し、見出しや `---` の行でfrontmatterが閉じない
+    assert.equals("### 目的・完了条件\n\n- 直す\n\n---\n\n## メモ\n- 続き", data.handoff_state)
+    assert.equals(".", data.working_dir)
 
     local lines = Frontmatter.serialize_lines(data)
     local count_line, working_dir_line
