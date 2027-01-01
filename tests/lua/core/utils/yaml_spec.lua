@@ -245,6 +245,24 @@ describe("yaml literal block scalars", function()
     assert.same({ "note: |+", "  first", "" }, Yaml.encode({ note = "first\n\n" }))
   end)
 
+  it("preserves leading whitespace in the content through a round trip", function()
+    -- 先頭行の空白は字下げ自動判定に食べられるため、書き出しが指定子で字下げを固定する
+    local lines = Yaml.encode({ note = "  alpha\nbeta" })
+    assert.same({ "note: |-2", "    alpha", "  beta" }, lines)
+    assert.equals("  alpha\nbeta", Yaml.decode(lines).note)
+
+    local blank_first = { note = "   \nbeta" }
+    assert.same(blank_first, Yaml.decode(Yaml.encode(blank_first)))
+
+    local in_sequence = { items = { "  alpha\nbeta" } }
+    assert.same(in_sequence, Yaml.decode(Yaml.encode(in_sequence)))
+  end)
+
+  it("reads an explicit indentation indicator in either order", function()
+    assert.equals("  alpha\nbeta", Yaml.decode({ "note: |2-", "    alpha", "  beta" }).note)
+    assert.equals("  alpha\nbeta", Yaml.decode({ "note: |-2", "    alpha", "  beta" }).note)
+  end)
+
   it("writes multiline sequence items as block scalars", function()
     assert.same(
       { "items:", "  - |-", "    alpha", "    beta", "  - gamma" },

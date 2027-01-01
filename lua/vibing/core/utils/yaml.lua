@@ -129,11 +129,12 @@ local function significant(lines, index)
   return nil
 end
 
----リテラルブロックスカラーのヘッダー（`|`、`|-`、`|+`）かどうか。`> は読まない
+---リテラルブロックスカラーのヘッダー（`|`、`|-`、`|+`、任意でインデント指定子の数字つき）かどうか。`> は読まない
 ---@param text string
 ---@return boolean
 local function is_block_header(text)
-  return vim.trim(text):match("^[|][%-%+]?$") ~= nil
+  local trimmed = vim.trim(text)
+  return trimmed:match("^[|][%-%+]?%d?$") ~= nil or trimmed:match("^|%d[%-%+]?$") ~= nil
 end
 
 ---ブロックスカラー本文を読む。ヘッダー行の次から、親のインデントより深い行と空行が続く限りが本文。
@@ -148,9 +149,19 @@ end
 ---@return string value
 ---@return integer next_index
 local function parse_block_scalar(lines, index, indent, header)
-  local chomp = header:sub(2, 2)
+  -- chomping指示子とインデント指定子はどちらが先でも読む（`|-2` / `|2-` の両方）。
+  -- 指定子があれば基準字下げは親+指定子で固定され、本文先頭の空白を食べない
+  local chomp = ""
+  local explicit = nil
+  for c in header:sub(2):gmatch(".") do
+    if c:match("%d") then
+      explicit = tonumber(c)
+    elseif c == "-" or c == "+" then
+      chomp = c
+    end
+  end
   local content = {}
-  local base = nil
+  local base = explicit and (indent + explicit) or nil
   local i = index + 1
 
   while i <= #lines do
@@ -355,7 +366,23 @@ local function block_scalar_parts(text)
     table.remove(lines)
   end
 
-  local header = trailing == 0 and "|-" or trailing == 1 and "|" or "|+"
+  local chomp = trailing == 0 and "-" or trailing == 1 and "" or "+"
+  local header = "|" .. chomp
+
+  -- 本文の先頭の実質行が空白で始まると、読み戻しの字下げ自動判定がその空白まで
+  -- 構造字下げとして食べてしまう。インデント指定子で字下げを固定して往復させる
+  for _, line in ipairs(lines) do
+    if vim.trim(line) ~= "" then
+      if line:sub(1, 1) == " " then
+        header = header .. INDENT_STEP
+      end
+      break
+    elseif line ~= "" then
+      header = header .. INDENT_STEP
+      break
+    end
+  end
+
   return header, lines
 end
 
