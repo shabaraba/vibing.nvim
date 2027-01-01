@@ -7,14 +7,18 @@
 ---
 ---## 保存形式
 ---
----状態は frontmatter の `handoff_state` ネストマップに置く。各項目はYAMLリテラル
----ブロックスカラーのフィールド（`purpose` / `decisions` / `constraints` / `done` /
----`remaining` / `evidence`）、管理情報は同じマップの `count`（反映済みの交換件数）と
----`hash`（先頭からの累積指紋）。読み書きは既存の `parse` / `serialize` 経路
----（`update_frontmatter`）だけを通す。生成モデルは先頭行 `## handoff-state` 付きの
----見出しつきMarkdownで出力し、保存時に項目へ分割する。見出しが無い／本文が空／
----6節が揃わない応答は不正として捨てる。本文側セクションの `## summary` とは別物で、
----要約の全文再生成に引き継ぎ状態を消させない。
+---状態は frontmatter の `handoff_state` 配列（目的の束の列）に置く。各要素は
+---`purpose`（目的文）と `decisions` / `constraints` / `done` / `remaining` の
+---リストを持つマップで、根拠は主張する項目の行内に付ける。先頭要素に全体用の
+---束（`purpose` は「全体に共通」）を置くこともできる。管理情報は束の外の兄弟キー
+---`handoff_state_count`（反映済みの交換件数）と `handoff_state_hash`（先頭からの
+---累積指紋）。読み書きは既存の `parse` / `serialize` 経路だけを通し、束とマーカーは
+---1回の書き戻しで揃えて書く。生成モデルは先頭行 `## handoff-state` 付きの
+---束見出しつきMarkdownで出力し、保存時に束と項目へ分割する。見出しが無い／本文が空／
+---未知の見出し・項目順の乱れ・束の無い応答は不正として捨てる。本文側セクションの
+---`## summary` とは別物で、要約の全文再生成に引き継ぎ状態を消させない。
+---旧形式（6項目のマップに `count` / `hash` を内包）も読み取れる。次回の更新では
+---旧6節形式のまま前回状態として渡し、モデルが束形式へ変換して書き直す。
 ---「交換」とは user メッセージ1通とそれに続く assistant 応答の組で、assistant の無い交換
 ---（失敗・キャンセルされたターン）は未完了として数えない。
 ---
@@ -211,9 +215,16 @@ end
 ---@param exchanges {role: string, content: string}[][]
 ---@return integer upto 反映済みの交換件数
 function M._reflected_upto(frontmatter, exchanges)
-  local marker = type(frontmatter.handoff_state) == "table" and frontmatter.handoff_state or {}
-  local count = math.floor(tonumber(marker.count) or 0)
-  local hash = marker.hash
+  -- 新形式の兄弟キーを優先する。片方だけ欠けた場合も旧形式の内側マーカーへは戻らない
+  local has_sibling_marker = frontmatter.handoff_state_count ~= nil or frontmatter.handoff_state_hash ~= nil
+  local marker
+  if has_sibling_marker then
+    marker = frontmatter
+  else
+    marker = type(frontmatter.handoff_state) == "table" and frontmatter.handoff_state or {}
+  end
+  local count = math.floor(tonumber(marker.count or marker.handoff_state_count) or 0)
+  local hash = marker.hash or marker.handoff_state_hash
 
   if count == 0 and hash == nil then
     return 0
@@ -462,10 +473,20 @@ local function read_frontmatter(chat_buffer)
   return {}
 end
 
----状態の6項目と、frontmatter上のフィールド名・見出しの対応。
----保存形はネストマップ `handoff_state: {purpose, decisions, constraints, done, remaining, evidence, count, hash}`。
----モデルの入出力は今まで通り見出しつきMarkdownで、保存時にここで分割し、読み戻すときに再結合する。
-local SECTION_FIELDS = {
+---全体の束の `purpose` 値。先頭要素だけが取りうる
+local GLOBAL_PURPOSE = "全体に共通"
+
+---束の中の項目と、束内の小見出しの対応（この順で読み書きする）。
+---根拠は独立した項目ではなく主張する項目の行内に付けるため、ここには無い
+local BUNDLE_FIELDS = {
+  { key = "decisions", heading = "決定と理由／却下案" },
+  { key = "constraints", heading = "有効な制約と承認範囲" },
+  { key = "done", heading = "実施・検証済み事項" },
+  { key = "remaining", heading = "未完了・不確実性と次の作業" },
+}
+
+---旧形式（6項目マップ）の項目と見出しの対応。読み取り専用
+local LEGACY_SECTION_FIELDS = {
   { key = "purpose", heading = "目的・完了条件" },
   { key = "decisions", heading = "決定と理由／却下案" },
   { key = "constraints", heading = "有効な制約と承認範囲" },
@@ -474,25 +495,115 @@ local SECTION_FIELDS = {
   { key = "evidence", heading = "根拠" },
 }
 
----@param chat_buffer table
----@return table handoff_state マップ（無ければ空テーブル）
-local function read_state_map(chat_buffer)
-  local value = read_frontmatter(chat_buffer).handoff_state
-  if type(value) ~= "table" then
+---保存済みの項目値を項目文字列のリストへ寄せる。新形式はリストそのもの、
+---旧形式と手編集は箇条書き文字列。箇条書きでない行は直前の項目への継続として畳む
+---@param value any
+---@return string[]
+local function items_of(value)
+  if type(value) == "table" then
+    local items = {}
+    for _, item in ipairs(value) do
+      if type(item) == "string" and vim.trim(item) ~= "" then
+        items[#items + 1] = vim.trim(item)
+      elseif type(item) == "number" then
+        items[#items + 1] = tostring(item)
+      end
+    end
+    return items
+  end
+  if type(value) ~= "string" then
     return {}
   end
-  return value
+
+  local items = {}
+  for _, line in ipairs(vim.split(value, "\n", { plain = true })) do
+    local bullet = line:match("^%-%s+(.*)$")
+    if bullet ~= nil then
+      items[#items + 1] = vim.trim(bullet)
+    elseif vim.trim(line) == "" then
+      if #items > 0 then
+        items[#items] = items[#items] .. "\n"
+      end
+    elseif #items > 0 then
+      items[#items] = items[#items] .. "\n" .. line
+    else
+      items[#items + 1] = vim.trim(line)
+    end
+  end
+  for i, item in ipairs(items) do
+    items[i] = vim.trim(item)
+  end
+  while #items > 0 and items[#items] == "" do
+    items[#items] = nil
+  end
+  return items
 end
 
----ネストマップから見出しつき本文を再結合する。全フィールドが空なら nil。
----@param map table
+---@param items string[]
+---@return string 箇条書きとしての本文。空なら `- なし` の1行
+local function items_text(items)
+  if #items == 0 then
+    return "- なし"
+  end
+  local lines = {}
+  for _, item in ipairs(items) do
+    lines[#lines + 1] = "- " .. item
+  end
+  return table.concat(lines, "\n")
+end
+
+---束の列から見出しつき本文を再結合する。全体の束は決定・制約だけを描き、
+---実施・未完は項目があるときだけ描く（空の節で埋めない）
+---@param bundles table[]
 ---@return string?
-local function reassemble_state(map)
+local function reassemble_bundles(bundles)
   local parts = {}
   local any = false
-  for _, section in ipairs(SECTION_FIELDS) do
+  for _, bundle in ipairs(bundles) do
+    if type(bundle) == "table" then
+      local purpose = type(bundle.purpose) == "string" and vim.trim(bundle.purpose) or ""
+      local is_global = purpose == GLOBAL_PURPOSE
+      local heading = is_global and "### 全体" or "### 目的: " .. (purpose ~= "" and purpose or "（目的未記入）")
+      local bundle_parts = { heading }
+      for _, field in ipairs(BUNDLE_FIELDS) do
+        local items = items_of(bundle[field.key])
+        local render = not is_global or field.key == "decisions" or field.key == "constraints" or #items > 0
+        if render then
+          if #items > 0 then
+            any = true
+          end
+          bundle_parts[#bundle_parts + 1] = "#### " .. field.heading .. "\n\n" .. items_text(items)
+        end
+      end
+      if purpose ~= "" then
+        any = true
+      end
+      parts[#parts + 1] = table.concat(bundle_parts, "\n\n")
+    end
+  end
+  if not any then
+    return nil
+  end
+  return table.concat(parts, "\n\n")
+end
+
+---旧形式のマップから見出しつき本文を再結合する。全フィールドが空なら nil
+---@param map table
+---@return string?
+local function reassemble_legacy(map)
+  local parts = {}
+  local any = false
+  for _, section in ipairs(LEGACY_SECTION_FIELDS) do
     local value = map[section.key]
-    local text = type(value) == "string" and vim.trim(value) or ""
+    local text = ""
+    if type(value) == "string" then
+      text = vim.trim(value)
+    elseif type(value) == "table" then
+      text = items_text(items_of(value))
+      if #items_of(value) == 0 then
+        text = ""
+      end
+    end
     if text ~= "" then
       any = true
     else
@@ -507,47 +618,148 @@ local function reassemble_state(map)
 end
 
 ---frontmatter から状態本文（見出しつきで再結合した形）を読む。無ければ nil。
+---新形式（束の配列）と旧形式（6項目マップ）の両方を読む
 ---@param chat_buffer table
 ---@return string?
 local function read_state(chat_buffer)
-  return reassemble_state(read_state_map(chat_buffer))
+  local value = read_frontmatter(chat_buffer).handoff_state
+  if type(value) ~= "table" then
+    return nil
+  end
+  if #value > 0 then
+    return reassemble_bundles(value)
+  end
+  return reassemble_legacy(value)
 end
 
----見出しつき本文を6フィールドへ分割する（`_state_body` の検証を通ったものが対象）。
+---見出しつき本文を束の列へ分割する（`_state_body` の検証を通ったものが対象）。
+---束見出し・小見出しの順序や未知の見出しがあれば nil。項目は箇条書きの行ごとに分け、
+---継続行は直前の項目へ畳む。空になった項目節は束から落とす
 ---@param body string
----@return table<string, string> fields
-local function fields_of(body)
-  local heading_to_key = {}
-  for _, section in ipairs(SECTION_FIELDS) do
-    heading_to_key[section.heading] = section.key
+---@return table[]? bundles
+local function bundles_of(body)
+  local heading_to_index = {}
+  for index, field in ipairs(BUNDLE_FIELDS) do
+    heading_to_index[field.heading] = index
   end
 
-  local fields = {}
+  local bundles = {}
+  local seen_purposes = {}
   local current = nil
-  local buf = {}
-  local function flush()
+  local current_key = nil
+  local last_index = 0
+
+  local function finish_bundle()
     if current then
-      fields[current] = vim.trim(table.concat(buf, "\n"))
+      for _, field in ipairs(BUNDLE_FIELDS) do
+        local items = current[field.key]
+        if items then
+          for i, item in ipairs(items) do
+            items[i] = vim.trim(item)
+          end
+          while #items > 0 and items[#items] == "" do
+            items[#items] = nil
+          end
+          if #items == 0 then
+            current[field.key] = nil
+          end
+        end
+      end
+      current._sections_seen = nil
     end
-    buf = {}
   end
 
   for _, line in ipairs(vim.split(body, "\n", { plain = true })) do
-    local heading = vim.trim(line):match("^###%s+(.-)%s*$")
-    local key = heading and heading_to_key[heading]
-    if key then
-      flush()
-      current = key
-    else
-      buf[#buf + 1] = line
+    if line:match("^##%s") then
+      return nil
+    end
+
+    local trimmed = vim.trim(line)
+    local bundle_heading = trimmed:match("^###%s+(.-)%s*$")
+    if bundle_heading then
+      if current and current._sections_seen == 0 then
+        return nil
+      end
+      finish_bundle()
+      local purpose
+      if bundle_heading == "全体" then
+        if #bundles > 0 then
+          return nil
+        end
+        purpose = GLOBAL_PURPOSE
+      else
+        purpose = bundle_heading:match("^目的[:：]%s*(.+)$")
+        if not purpose or vim.trim(purpose) == "" then
+          return nil
+        end
+        purpose = vim.trim(purpose)
+      end
+      if seen_purposes[purpose] then
+        return nil
+      end
+      seen_purposes[purpose] = true
+      current = { purpose = purpose, _sections_seen = 0 }
+      bundles[#bundles + 1] = current
+      current_key = nil
+      last_index = 0
+      goto continue
+    end
+
+    local field_heading = trimmed:match("^####%s+(.-)%s*$")
+    if field_heading then
+      local index = heading_to_index[field_heading]
+      if not current or not index or index <= last_index then
+        return nil
+      end
+      last_index = index
+      current._sections_seen = current._sections_seen + 1
+      current_key = BUNDLE_FIELDS[index].key
+      current[current_key] = {}
+      goto continue
+    end
+
+    if trimmed ~= "" then
+      if not current or not current_key then
+        return nil
+      end
+      local items = current[current_key]
+      local bullet = line:match("^%-%s+(.*)$")
+      if bullet ~= nil then
+        items[#items + 1] = vim.trim(bullet)
+      elseif #items > 0 then
+        items[#items] = items[#items] .. "\n" .. line
+      else
+        items[#items + 1] = vim.trim(line)
+      end
+    elseif current and current_key then
+      local items = current[current_key]
+      if #items > 0 then
+        items[#items] = items[#items] .. "\n"
+      end
+    end
+
+    ::continue::
+  end
+
+  finish_bundle()
+  if #bundles == 0 then
+    return nil
+  end
+  for _, bundle in ipairs(bundles) do
+    local any_item = false
+    for _, field in ipairs(BUNDLE_FIELDS) do
+      if bundle[field.key] and #bundle[field.key] > 0 then
+        any_item = true
+      end
+    end
+    if not any_item then
+      return nil
     end
   end
-  flush()
-
-  return fields
+  return bundles
 end
 
-M._fields_of = fields_of
+M._bundles_of = bundles_of
 
 ---生成結果から保存する本文を取り出す。先頭行の見出しが無い、または本文が空なら nil。
 ---@param content string?
@@ -577,51 +789,23 @@ function M._state_body(content)
     return nil
   end
 
-  -- 6節が順に揃っていることまで見る。見出しだけ通して中身が無い応答を保存すると、
+  -- 束として読めることまで見る。見出しだけ通して中身が無い応答を保存すると、
   -- 直前の正常状態（制約を含む）を壊してマーカーだけ進むことになるため
-  local required = {}
-  for _, section in ipairs(SECTION_FIELDS) do
-    required[#required + 1] = section.heading
-  end
-  local next_required = 1
-  for line in body:gmatch("[^\n]+") do
-    local heading = vim.trim(line):match("^###%s+(.-)%s*$")
-    if heading == required[next_required] then
-      next_required = next_required + 1
-      if next_required > #required then
-        break
-      end
-    end
-  end
-  if next_required <= #required then
+  if not bundles_of(body) then
     return nil
   end
 
   return body
 end
 
----@param fields table<string, string>
----@param count integer
----@param prefix_hash string
----@return table
-local function merged_handoff(fields, count, prefix_hash)
-  local value = {}
-  for key, field_value in pairs(fields) do
-    value[key] = field_value
-  end
-  value.count = count
-  value.hash = prefix_hash
-  return value
-end
-
 ---書き込み後の frontmatter が走査上限内に収まるか。収まらない本文を書くと、
 ---次回以降 `buffer_region` が nil になりチャット自体が読めなくなるため、先に弾く。
 ---@param chat_buffer table
----@param fields table<string, string>
+---@param bundles table[]
 ---@param count integer
 ---@param prefix_hash string
 ---@return boolean
-local function fits_frontmatter(chat_buffer, fields, count, prefix_hash)
+local function fits_frontmatter(chat_buffer, bundles, count, prefix_hash)
   local Frontmatter = require("vibing.infrastructure.storage.frontmatter")
   local Yaml = require("vibing.core.utils.yaml")
 
@@ -629,23 +813,29 @@ local function fits_frontmatter(chat_buffer, fields, count, prefix_hash)
   for key, value in pairs(read_frontmatter(chat_buffer)) do
     prospective[key] = value
   end
-  prospective.handoff_state = merged_handoff(fields, count, prefix_hash)
+  prospective.handoff_state = bundles
+  prospective.handoff_state_count = count
+  prospective.handoff_state_hash = prefix_hash
 
   return #Yaml.encode(prospective) + 2 <= Frontmatter.SCAN_CEILING
 end
 
----6項目とマーカー（count/hash）を1回の書き込みでfrontmatterに置く。
----本文とマーカーを別々に書くと、途中で失敗したときに不揃いな組が残るため1回にまとめる。
----update_frontmatter は失敗を例外ではなく false で返す（frontmatter が消えた等）。
+---束とマーカー（count/hash の兄弟キー）を1回の書き戻しでfrontmatterに置く。
+---別々に書くと、途中で失敗したときに不揃いな組が残るため1回にまとめる。
+---書き戻しは失敗を例外ではなく false で返す（frontmatter が消えた等）。
 ---pcall の成否だけ見ると「書けた」ことになり、警告なしに何も残らないため戻り値を見る。
 ---@param chat_buffer table
----@param fields table<string, string>
+---@param bundles table[]
 ---@param count integer
 ---@param prefix_hash string 先頭から count 件までの累積指紋
 ---@return boolean
-local function write_handoff(chat_buffer, fields, count, prefix_hash)
+local function write_handoff(chat_buffer, bundles, count, prefix_hash)
   local ok, written = pcall(function()
-    return chat_buffer:update_frontmatter("handoff_state", merged_handoff(fields, count, prefix_hash), false)
+    return chat_buffer:update_frontmatter_fields({
+      handoff_state = bundles,
+      handoff_state_count = count,
+      handoff_state_hash = prefix_hash,
+    }, false)
   end)
   return ok and written == true
 end
@@ -717,7 +907,7 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
   end
 
   if previous and body == vim.trim(previous) then
-    if not write_handoff(chat_buffer, fields_of(body), target_count, target_hash) then
+    if not write_handoff(chat_buffer, bundles_of(body), target_count, target_hash) then
       notify.warn("could not record the handoff-state progress marker", "Chat")
     end
     -- 本文は変えないがマーカーはバッファ上だけ進んでいる。ここで保存しないと、
@@ -730,13 +920,13 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
-  local fields = fields_of(body)
-  if not fits_frontmatter(chat_buffer, fields, target_count, target_hash) then
+  local bundles = bundles_of(body)
+  if not bundles or not fits_frontmatter(chat_buffer, bundles, target_count, target_hash) then
     notify.warn("handoff-state is too large for the frontmatter; keeping the previous state", "Chat")
     return
   end
 
-  if not write_handoff(chat_buffer, fields, target_count, target_hash) then
+  if not write_handoff(chat_buffer, bundles, target_count, target_hash) then
     notify.warn("could not write the handoff-state; keeping the previous state", "Chat")
     return
   end

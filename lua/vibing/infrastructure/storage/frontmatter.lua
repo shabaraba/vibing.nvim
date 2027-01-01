@@ -123,6 +123,8 @@ local KEY_ORDER = {
   "orchestrated",
   "orchestrated_by",
   "handoff_state",
+  "handoff_state_count",
+  "handoff_state_hash",
   "working_dir",
   "agent",
   "model",
@@ -138,6 +140,17 @@ local KEY_ORDER = {
   "language",
 }
 
+---`handoff_state` 配列の要素（目的の束）のキー順。本文として上から読むものなので、
+---目的・決定・制約・実施・未完の順にする。根拠は項目の行内に書くため独立したキーは無い。
+---進捗マーカーの `count` / `hash` は束の外（兄弟キー）にあり、ここには載らない
+local HANDOFF_STATE_KEY_ORDER = {
+  "purpose",
+  "decisions",
+  "constraints",
+  "done",
+  "remaining",
+}
+
 ---frontmatter領域を行の配列として書き出す（両端の`---`を含む）
 ---
 ---バッファ上のfrontmatterを丸ごと差し替える側（`frontmatter_handler`）が、
@@ -146,7 +159,7 @@ local KEY_ORDER = {
 ---@return string[] lines
 function M.serialize_lines(data)
   local lines = { FRONTMATTER_START }
-  vim.list_extend(lines, Yaml.encode(data, KEY_ORDER))
+  vim.list_extend(lines, Yaml.encode(data, KEY_ORDER, { handoff_state = HANDOFF_STATE_KEY_ORDER }))
   table.insert(lines, FRONTMATTER_END)
   return lines
 end
