@@ -101,8 +101,16 @@ describe("handoff_state", function()
     return adapter
   end
 
+  -- 生成モデルが返す形の完全な応答（6節つき）。本文は目的節に置く
   local function state(body)
-    return "## handoff-state\n\n" .. body
+    return "## handoff-state\n\n"
+      .. "### 目的・完了条件\n\n"
+      .. body
+      .. "\n\n### 決定と理由／却下案\n\n- なし"
+      .. "\n\n### 有効な制約と承認範囲\n\n- なし"
+      .. "\n\n### 実施・検証済み事項\n\n- なし"
+      .. "\n\n### 未完了・不確実性と次の作業\n\n- なし"
+      .. "\n\n### 根拠\n\n- なし"
   end
 
   before_each(function()
@@ -396,6 +404,98 @@ describe("handoff_state", function()
       assert.is_truthy(recovered.calls[1].prompt:find("二番目の依頼です", 1, true))
       assert.is_truthy(recovered.calls[1].prompt:find("三番目の依頼です", 1, true))
       assert.equals(3, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("keeps the previous state when the response lacks the required sections", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 良い状態") }),
+      })
+      local before = state_of(cb)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = "## handoff-state\n\n- 処理しました" }),
+      })
+
+      assert.equals(before, state_of(cb))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("sends every message of a single oversized exchange instead of dropping its middle", function()
+      local conversation = { { role = "user", content = "依頼です" } }
+      for i = 1, 60 do
+        conversation[#conversation + 1] = { role = "assistant", content = "回答" .. i .. "です" }
+      end
+      local cb = chat_buffer({ conversation = conversation })
+      local adapter = sync_adapter({ content = state("- 状態") })
+
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      assert.equals(1, #adapter.calls)
+      assert.is_truthy(adapter.calls[1].prompt:find("回答5です", 1, true))
+      assert.is_truthy(adapter.calls[1].prompt:find("回答60です", 1, true))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("keeps the failure marker of an earlier failed turn when folding it in", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 良い状態") }),
+      })
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        {
+          { role = "user", content = "二番目の依頼です" },
+          { role = "assistant", content = "データベースを作成しました。\n\n**Error:** permission denied" },
+        },
+        exchange("三番目の依頼です", "三番目の回答です")
+      )
+      local adapter = sync_adapter({ content = state("- 状態") })
+      HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
+
+      assert.is_truthy(adapter.calls[1].prompt:find("**Error:** permission denied", 1, true))
+      assert.equals(3, cb.frontmatter.handoff_state_count)
+    end)
+
+    it("rejects a state that would push the frontmatter past the scan ceiling", function()
+      local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = state("- 小さい状態") }),
+      })
+      local before = state_of(cb)
+
+      cb.conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+
+      local filler = {}
+      for _ = 1, 2100 do
+        filler[#filler + 1] = "- x"
+      end
+      local oversized = "## handoff-state\n\n### 目的・完了条件\n\n"
+        .. table.concat(filler, "\n")
+        .. "\n\n### 決定と理由／却下案\n\n- なし"
+        .. "\n\n### 有効な制約と承認範囲\n\n- なし"
+        .. "\n\n### 実施・検証済み事項\n\n- なし"
+        .. "\n\n### 未完了・不確実性と次の作業\n\n- なし"
+        .. "\n\n### 根拠\n\n- なし"
+      HandoffState.after_turn_completed(cb, {
+        config = enabled_config,
+        adapter = sync_adapter({ content = oversized }),
+      })
+
+      assert.equals(before, state_of(cb))
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("does not rewrite the section when the model returns it unchanged, but advances the marker", function()

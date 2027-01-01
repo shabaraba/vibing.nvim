@@ -216,6 +216,10 @@ end
 -- proportional to the frontmatter rather than to the window.
 local FRONTMATTER_SCAN_CEILING = 2000
 
+-- 書き手が「書いた後に読めなくなる」事態を避けるための公開。`handoff_state` のような
+-- 長い本文を持つフィールドは、書き込む前に見込み行数でこの上限と照合する
+M.SCAN_CEILING = FRONTMATTER_SCAN_CEILING
+
 ---frontmatter領域を先頭から閉じ`---`まで読む
 ---@param next_line fun(): string? 1行ずつ返すイテレータ(末尾でnil)
 ---@return string[]? lines 開始`---`から閉じ`---`まで(両端を含む)。閉じていなければnil

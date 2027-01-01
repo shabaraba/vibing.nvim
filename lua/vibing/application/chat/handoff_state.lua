@@ -120,6 +120,22 @@ local function prepared_text(message)
   else
     local ChatExcerpt = require("vibing.core.utils.chat_excerpt")
     text = ChatExcerpt.clean(message.content)
+    -- クリーニングは `**Error:**` 行を落とすが、引き継ぎではその行こそが
+    -- 「このターンは失敗した」信号になる。残っていると完了した作業として記録されかねない。
+    -- 落とされた失敗マーカーだけを本文末尾に付け戻す
+    local markers = {}
+    for _, line in ipairs(vim.split(message.content or "", "\n", { plain = true })) do
+      local trimmed = vim.trim(line)
+      if
+        (trimmed:match("^%*%*Error:%*%*") or trimmed:match("^%*%*Session Timeout:%*%*"))
+        and not text:find(trimmed, 1, true)
+      then
+        markers[#markers + 1] = trimmed
+      end
+    end
+    if #markers > 0 then
+      text = text .. "\n\n" .. table.concat(markers, "\n")
+    end
   end
   if vim.trim(text) == "" then
     text = message.content or ""
@@ -370,18 +386,26 @@ function M._select_batch(exchanges, first)
   return messages, included
 end
 
----@param previous string? 前回の `## handoff-state` 本文（見出し込み）。無ければ初回
----@param messages {role: string, content: string}[]
+---@param previous string? 前回の状態本文（見出しなし）。無ければ初回
+---@param formatted string 整形済みの交換
 ---@return string|nil prompt
 ---@return string|nil err
-function M._build_prompt(previous, messages)
+local function build_prompt_with(previous, formatted)
   local PromptLoader = require("vibing.core.utils.prompt_loader")
-  local formatted = M._format_messages(messages)
   return PromptLoader.load("chat_handoff_state", {
     previous_state = previous or "(なし — 初回の交換です)",
     -- `<new_exchange>` のタグ自体はテンプレート側が付けるので、ここには中身だけを渡す
     new_exchange = formatted,
   })
+end
+
+---@param previous string? 前回の状態本文（見出しなし）。無ければ初回
+---@param messages {role: string, content: string}[]
+---@return string|nil prompt
+---@return string|nil err
+function M._build_prompt(previous, messages)
+  local formatted = M._format_messages(messages)
+  return build_prompt_with(previous, formatted)
 end
 
 ---@param opts {config?: table, adapter?: table}?
@@ -473,7 +497,54 @@ function M._state_body(content)
   if body == "" then
     return nil
   end
+
+  -- 6節が順に揃っていることまで見る。見出しだけ通して中身が無い応答を保存すると、
+  -- 直前の正常状態（制約を含む）を壊してマーカーだけ進むことになるため
+  local required = {
+    "目的・完了条件",
+    "決定と理由／却下案",
+    "有効な制約と承認範囲",
+    "実施・検証済み事項",
+    "未完了・不確実性と次の作業",
+    "根拠",
+  }
+  local next_required = 1
+  for line in body:gmatch("[^\n]+") do
+    local heading = vim.trim(line):match("^###%s+(.-)%s*$")
+    if heading == required[next_required] then
+      next_required = next_required + 1
+      if next_required > #required then
+        break
+      end
+    end
+  end
+  if next_required <= #required then
+    return nil
+  end
+
   return body
+end
+
+---書き込み後の frontmatter が走査上限内に収まるか。収まらない本文を書くと、
+---次回以降 `buffer_region` が nil になりチャット自体が読めなくなるため、先に弾く。
+---@param chat_buffer table
+---@param body string
+---@param count integer
+---@param prefix_hash string
+---@return boolean
+local function fits_frontmatter(chat_buffer, body, count, prefix_hash)
+  local Frontmatter = require("vibing.infrastructure.storage.frontmatter")
+  local Yaml = require("vibing.core.utils.yaml")
+
+  local prospective = {}
+  for key, value in pairs(read_frontmatter(chat_buffer)) do
+    prospective[key] = value
+  end
+  prospective.handoff_state = body
+  prospective.handoff_state_count = count
+  prospective.handoff_state_hash = prefix_hash
+
+  return #Yaml.encode(prospective) + 2 <= Frontmatter.SCAN_CEILING
 end
 
 ---状態本文を frontmatter に書く。
@@ -584,6 +655,11 @@ local function on_update_response(chat_buffer, snapshot_hash, previous, target_c
     return
   end
 
+  if not fits_frontmatter(chat_buffer, body, target_count, target_hash) then
+    notify.warn("handoff-state is too large for the frontmatter; keeping the previous state", "Chat")
+    return
+  end
+
   if not write_state(chat_buffer, body) then
     notify.warn("could not write the handoff-state; keeping the previous state", "Chat")
     return
@@ -657,7 +733,10 @@ function M._start_update(chat_buffer, opts)
     return false
   end
 
-  local prompt, err = M._build_prompt(previous, messages)
+  -- バッチは送信範囲を確定済み。ここで select_newest を再適用すると、先頭の交換が
+  -- 単体で予算を超えた場合に途中メッセージが落ち、そのまま反映済みになってしまう。
+  -- 整形済みをそのまま渡し、バッチに入れたものは全部送る（先頭交換は丸ごと進める）
+  local prompt, err = build_prompt_with(previous, format_selected(messages, false))
   if not prompt then
     notify.warn_once("handoff-state-prompt", "handoff-state prompt failed: " .. tostring(err), "Chat")
     return false
