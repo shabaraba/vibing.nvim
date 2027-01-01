@@ -333,6 +333,31 @@ describe("handoff_state", function()
       assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
+    it("warns when the marker writer reports failure by returning false instead of raising", function()
+      local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
+      -- 実物の update_frontmatter は frontmatter が消えた場合に例外でなく false を返す
+      cb.update_frontmatter = function()
+        return false
+      end
+
+      local notified = {}
+      local original_notify = vim.notify
+      vim.notify = function(message)
+        notified[#notified + 1] = message
+      end
+      local ok_call, call_err = pcall(
+        HandoffState.after_turn_completed,
+        cb,
+        { config = enabled_config, adapter = sync_adapter({ content = state("- 状態") }) }
+      )
+      vim.notify = original_notify
+
+      assert.is_true(ok_call, tostring(call_err))
+      assert.is_truthy(
+        table.concat(notified, "\n"):find("could not record the handoff-state progress marker", 1, true)
+      )
+    end)
+
     it("refolds a failed update's exchanges on the next successful turn instead of dropping them", function()
       local cb = chat_buffer({ conversation = exchange("最初の依頼です", "最初の回答です") })
       HandoffState.after_turn_completed(cb, {

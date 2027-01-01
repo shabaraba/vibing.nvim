@@ -439,13 +439,15 @@ end
 ---@param prefix_hash string 先頭から count 件までの累積指紋
 ---@return boolean
 local function advance_marker(chat_buffer, count, prefix_hash)
-  local ok_count = pcall(function()
-    chat_buffer:update_frontmatter("handoff_state_count", count, false)
+  -- update_frontmatter は失敗を例外ではなく false で返す（frontmatter が消えた等）。
+  -- pcall の成否だけ見ると「書けた」ことになり、警告なしにマーカーが残らない
+  local ok_count, count_written = pcall(function()
+    return chat_buffer:update_frontmatter("handoff_state_count", count, false)
   end)
-  local ok_hash = pcall(function()
-    chat_buffer:update_frontmatter("handoff_state_hash", prefix_hash, false)
+  local ok_hash, hash_written = pcall(function()
+    return chat_buffer:update_frontmatter("handoff_state_hash", prefix_hash, false)
   end)
-  return ok_count and ok_hash
+  return ok_count and count_written == true and ok_hash and hash_written == true
 end
 
 ---@param buf number
