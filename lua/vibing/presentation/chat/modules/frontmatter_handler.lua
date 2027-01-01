@@ -111,6 +111,27 @@ function M.update_field(buf, key, value, update_timestamp)
   end)
 end
 
+---複数フィールドを1回の書き戻しで更新する（状態と進捗マーカーのように
+---組で揃っていないと壊れるものが、途中で失敗して中途半端に残らないため）
+---@param buf number
+---@param updates table<string, string|string[]|number|boolean|table> nilの値はフィールドを削除
+---@param update_timestamp? boolean
+---@return boolean success
+function M.update_fields(buf, updates, update_timestamp)
+  if type(updates) ~= "table" or next(updates) == nil then
+    return false
+  end
+
+  return rewrite(buf, function(data)
+    for key, value in pairs(updates) do
+      data[key] = value
+    end
+    if update_timestamp ~= false then
+      data.updated_at = now()
+    end
+  end)
+end
+
 ---リスト要素の同一性。スカラーもマップ要素（`orchestrated`）も同じ規則で比べる
 ---@param a any
 ---@param b any
