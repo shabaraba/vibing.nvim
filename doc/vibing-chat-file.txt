@@ -35,9 +35,9 @@ with YAML frontmatter: >
       - Bash
     delegated_scope:                          # optional: see below
       - Bash(npm:*)
-    handoff_state_count: 12                   # optional: see below
-    handoff_state_hash: <sha256>              # optional: see below
-    handoff_state: |-                         # optional: see below
+    handoff_state_count: 12
+    handoff_state_hash: <sha256>
+    handoff_state: |-
       ### 目的・完了条件
       - ...
     language: ja                              # optional

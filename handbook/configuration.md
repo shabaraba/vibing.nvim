@@ -1648,6 +1648,10 @@ large, or there is no field, `/recall` keeps its original full-re-read behaviour
 not `## summary`: the summary is a human-readable record regenerated from the whole
 conversation, the handoff state is the machine-carried working state updated incrementally, and
 the body section and the frontmatter field coexist without either one's update touching the other.
+An earlier `/recall` rewrite embedded an existing summary plus the head and tail of the history
+instead; it was reverted because that silent truncation dropped exactly the decisions and
+constraints the state exists to preserve, which is why the fallback here is the full re-read
+rather than a shortened payload.
 
 ## Diff
 

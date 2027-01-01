@@ -82,8 +82,8 @@ Read the linked file before changing that path.
   advances only over exchanges actually sent, never over omitted ones.
 - **`/recall` falls back, never truncates.** With no field, or a payload over
   `MAX_RESUME_CHARS`, `/recall` keeps its full-re-read prompt; unreflected exchanges are embedded
-  and budget omissions are flagged, never dropped silently. The earlier "summary + head + tail"
-  recall rewrite was reverted for exactly that silent truncation — do not reintroduce it.
+  and budget omissions are flagged, never dropped silently. Margin-truncation schemes for recall
+  payloads are not an acceptable way to fit the limit.
 - **One lightweight helper call per completed turn, off by default** (`chat.handoff_state.enabled`),
   like the other token-spending features. Updates are coalesced per buffer and deferred while the
   next turn is sending; nothing discards a session automatically.
