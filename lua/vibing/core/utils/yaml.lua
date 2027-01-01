@@ -407,7 +407,8 @@ end
 ---@param indent integer
 ---@param out string[]
 ---@param priority table<string, integer>
-function encode_map(map, indent, out, priority)
+---@param nested_orders table<string, table<string, integer>>?
+function encode_map(map, indent, out, priority, nested_orders)
   local pad = string.rep(" ", indent)
 
   for _, key in ipairs(sorted_keys(map, priority)) do
@@ -420,10 +421,10 @@ function encode_map(map, indent, out, priority)
       table.insert(out, pad .. key .. ": " .. encode_scalar(value))
     elseif is_sequence(value) then
       table.insert(out, pad .. key .. ":")
-      encode_sequence(value, indent + INDENT_STEP, out, priority)
+      encode_sequence(value, indent + INDENT_STEP, out, (nested_orders and nested_orders[key]) or priority, nested_orders)
     else
       table.insert(out, pad .. key .. ":")
-      encode_map(value, indent + INDENT_STEP, out, priority)
+      encode_map(value, indent + INDENT_STEP, out, (nested_orders and nested_orders[key]) or priority, nested_orders)
     end
   end
 end
@@ -432,7 +433,8 @@ end
 ---@param indent integer
 ---@param out string[]
 ---@param priority table<string, integer>
-function encode_sequence(sequence, indent, out, priority)
+---@param nested_orders table<string, table<string, integer>>?
+function encode_sequence(sequence, indent, out, priority, nested_orders)
   local pad = string.rep(" ", indent)
 
   for _, item in ipairs(sequence) do
@@ -446,7 +448,7 @@ function encode_sequence(sequence, indent, out, priority)
       -- マップ要素は1段深いインデントで書いてから、先頭行の空白2つを `- ` に差し替える。
       -- `- ` が2文字なので桁は動かず、続きの行はそのまま要素の中身として読み戻る
       local nested = {}
-      encode_map(item, indent + INDENT_STEP, nested, priority)
+      encode_map(item, indent + INDENT_STEP, nested, priority, nested_orders)
       if #nested > 0 then
         nested[1] = pad .. "- " .. nested[1]:sub(indent + INDENT_STEP + 1)
         vim.list_extend(out, nested)
@@ -458,15 +460,25 @@ end
 ---テーブルをYAMLのブロックに書き出す
 ---@param data table
 ---@param key_order? string[] この順に前へ出す。載っていないキーは後ろにアルファベット順
+---@param nested_key_order? table<string, string[]> フィールド名ごとの、そのマップ内でのキー順
 ---@return string[] lines
-function M.encode(data, key_order)
+function M.encode(data, key_order, nested_key_order)
   local priority = {}
   for index, key in ipairs(key_order or {}) do
     priority[key] = index
   end
 
+  local nested_orders = {}
+  for field, order in pairs(nested_key_order or {}) do
+    local field_priority = {}
+    for index, key in ipairs(order) do
+      field_priority[key] = index
+    end
+    nested_orders[field] = field_priority
+  end
+
   local lines = {}
-  encode_map(data, 0, lines, priority)
+  encode_map(data, 0, lines, priority, nested_orders)
   return lines
 end
 
