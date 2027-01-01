@@ -1594,7 +1594,7 @@ chat = {
 ## Handoff State
 
 `chat.handoff_state.enabled` (default `false`) keeps the working state in the chat file's
-frontmatter as `handoff_state`, written as a YAML literal block scalar — separate from the
+frontmatter as `handoff_state`, a nested map of YAML literal block scalars — separate from the
 `## summary` section in the body — so a chat can be resumed on a fresh AI session without
 re-reading the whole history. The state always carries the same six parts:
 purpose and completion criteria, decisions with their reasons and the rejected alternatives,
@@ -1620,14 +1620,15 @@ and only the progress marker moves. The call goes through the same helper channe
 `:VibingSummarize`, so each backend's own lightweight-call limits apply (see
 `handbook/architecture/lightweight-calls.md`); a failed call changes nothing.
 
-**What is stored where.** The state body lives in the frontmatter field `handoff_state` (a YAML
-literal block scalar; the parser's block-scalar support exists for this field). The frontmatter
-also carries the bookkeeping: `handoff_state_count` (how many exchanges are folded in) and
-`handoff_state_hash` (a cumulative fingerprint of all folded exchanges), both written through the
-normal frontmatter parser. The hash is what makes the count trustworthy — if any folded exchange
-was edited by hand and the fingerprint no longer matches, every exchange counts as unreflected
-again rather than some being silently skipped. Do not edit the two marker fields by hand; deleting them is safe (it
-only makes the next update resend more).
+**What is stored where.** The state lives in the frontmatter field `handoff_state`, a nested
+map: `purpose`, `decisions`, `constraints`, `done`, `remaining` and `evidence` are YAML literal
+block scalars (the parser's block-scalar support exists for these fields), and `count` / `hash`
+in the same map are the bookkeeping (how many exchanges are folded in, and a cumulative
+fingerprint of all folded exchanges), all written through the normal frontmatter parser in a
+single write. The hash is what makes the count trustworthy — if any folded exchange was edited
+by hand and the fingerprint no longer matches, every exchange counts as unreflected again rather
+than some being silently skipped. Do not edit the two marker fields by hand; deleting them is
+safe (it only makes the next update resend more).
 
 **Failure and races.** A failed, cancelled or rate-limited turn never triggers an update, and a
 failed update call leaves both the field and the marker untouched, so the last good state stands

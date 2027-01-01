@@ -70,9 +70,10 @@ Read the linked file before changing that path.
   block scalar and is updated incrementally (previous state plus only the unreflected exchanges)
   for a fresh session to resume from. Neither one's update may touch the other.
 - **The frontmatter marker is count + cumulative fingerprint, and a mismatch means "nothing
-  reflected".** `handoff_state_count` alone would silently skip exchanges after a hand edit of the
-  history; the hash covers every folded exchange, and any mismatch resends everything. A marker
-  whose field was deleted is likewise ignored and rebuilt from all exchanges. The frontmatter
+  reflected".** The `count` inside `handoff_state` alone would silently skip exchanges after a
+  hand edit of the history; the `hash` beside it covers every folded exchange, and any mismatch
+  resends everything. A marker whose fields were deleted is likewise ignored and rebuilt from all
+  exchanges. The frontmatter
   region ends only at a column-0 `---`: indented ones are block-scalar content (`handoff_state`
   bodies legitimately contain them).
 - **A failed update never advances the marker.** The last good state stands and the same exchanges
