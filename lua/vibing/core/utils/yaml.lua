@@ -2,9 +2,14 @@
 ---チャットfrontmatterが読み書きするYAMLの部分集合を、1つの実装で往復させる（#717）。
 ---
 ---対応するのはこのプラグインが実際に書く形だけ — スカラー、ブロックマップ、ブロック
----シーケンス、そして**シーケンスの要素がマップになる入れ子**。フロー記法(`[a, b]`)、
----アンカー、複数ドキュメント、ブロックスカラー(`|` / `>`)は読まない。YAML仕様への準拠が
----目的ではなく、「同じ入力に対して1つの答えを返す場所が1箇所しかない」ことが目的。
+---シーケンス、**シーケンスの要素がマップになる入れ子**、そして複数行文字列のリテラル
+---ブロックスカラー（`|` / `|-` / `|+`）。フロー記法(`[a, b]`)、アンカー、複数ドキュメント、
+---折り畳みブロックスカラー(`>`)は読まない。YAML仕様への準拠が目的ではなく、
+---「同じ入力に対して1つの答えを返す場所が1箇所しかない」ことが目的。
+---
+---ブロックスカラーが要るのは引き継ぎ状態（`handoff_state`）をfrontmatterに持つため。
+---複数行本文を通常スカラーで書くと、引用符付きの1行に改行が混ざって壊れるため、
+---書き出しは常にブロックスカラーに寄せる（読み戻しはchomping指示子通りに末尾改行を決める）。
 ---
 ---入れ子を扱えることが要件なのは、`orchestrated` のエントリが `path` と `task` を持つため
 ---（#696のときは行指向パーサーの制約から `<path>|<task>` という独自エンコードで回避していた）。
@@ -124,6 +129,60 @@ local function significant(lines, index)
   return nil
 end
 
+---リテラルブロックスカラーのヘッダー（`|`、`|-`、`|+`）かどうか。`> は読まない
+---@param text string
+---@return boolean
+local function is_block_header(text)
+  return vim.trim(text):match("^[|][%-%+]?$") ~= nil
+end
+
+---ブロックスカラー本文を読む。ヘッダー行の次から、親のインデントより深い行と空行が続く限りが本文。
+---
+---基準インデントは最初の非空行から決める（書き手の字下げに寄せる）。空行は本文の一部として
+---取り込み、末尾の扱いはchomping指示子が決める: `-` は末尾改行を全て落とし、無指定は1つに
+---詰め（clip）、`+` はそのまま保つ。途中の行頭の `#` や `---` は字下げされていればただの本文。
+---@param lines string[]
+---@param index integer ヘッダー行の番号
+---@param indent integer 親キー／要素のインデント
+---@param header string `|` / `|-` / `|+`
+---@return string value
+---@return integer next_index
+local function parse_block_scalar(lines, index, indent, header)
+  local chomp = header:sub(2, 2)
+  local content = {}
+  local base = nil
+  local i = index + 1
+
+  while i <= #lines do
+    local line = lines[i]
+    if line:match("^%s*$") then
+      content[#content + 1] = (base and #line > base) and line:sub(base + 1) or ""
+      i = i + 1
+    else
+      local line_indent = split_indent(line)
+      if line_indent <= indent then
+        break
+      end
+      base = base or line_indent
+      content[#content + 1] = line:sub(math.min(base, line_indent) + 1)
+      i = i + 1
+    end
+  end
+
+  local raw = ""
+  for _, content_line in ipairs(content) do
+    raw = raw .. content_line .. "\n"
+  end
+  if chomp == "-" then
+    return (raw:gsub("\n*$", "")), i
+  elseif chomp == "+" then
+    return raw, i
+  elseif raw == "" then
+    return "", i
+  end
+  return (raw:gsub("\n*$", "")) .. "\n", i
+end
+
 ---@param content string
 ---@return boolean
 local function is_sequence_line(content)
@@ -180,6 +239,8 @@ function parse_map(lines, index, indent)
       -- 読めない行は落とす。frontmatterは手で書けるので、1行の書き損じで
       -- 残り全部を失うより、その行だけ無かったことにするほうが被害が小さい
       index = i + 1
+    elseif inline ~= "" and is_block_header(inline) then
+      map[key], index = parse_block_scalar(lines, i, indent, vim.trim(inline))
     elseif inline ~= "" then
       map[key] = decode_scalar(inline)
       index = i + 1
@@ -218,6 +279,10 @@ function parse_sequence(lines, index, indent)
       local entry
       entry, index = parse_map(lines, i, item_indent)
       table.insert(sequence, entry)
+    elseif item ~= "" and is_block_header(item) then
+      local value
+      value, index = parse_block_scalar(lines, i, indent, vim.trim(item))
+      table.insert(sequence, value)
     elseif item ~= "" then
       table.insert(sequence, decode_scalar(item))
       index = i + 1
@@ -270,6 +335,47 @@ end
 
 local encode_map, encode_sequence
 
+---複数行文字列をリテラルブロックスカラーとして書く。末尾改行の数で指示子を決める:
+---0個は `|-`、1個は `|`（clip）、2個以上は `|+`（keep）。読み戻しと往復させるための対。
+---@param text string
+---@return string header
+---@return string[] body_lines 指示子を除いた本文行（末尾改行の分は最終要素として落とす）
+local function block_scalar_parts(text)
+  local trailing = 0
+  for i = #text, 1, -1 do
+    if text:sub(i, i) ~= "\n" then
+      break
+    end
+    trailing = trailing + 1
+  end
+
+  local lines = vim.split(text, "\n", { plain = true })
+  if trailing > 0 then
+    -- 末尾の改行1つにつき、分割の最後にできる空要素が1つ過剰になる
+    table.remove(lines)
+  end
+
+  local header = trailing == 0 and "|-" or trailing == 1 and "|" or "|+"
+  return header, lines
+end
+
+---@param value any
+---@return boolean
+local function is_block_string(value)
+  return type(value) == "string" and value:find("\n", 1, true) ~= nil
+end
+
+---@param lines string[]
+---@param indent integer 本文のインデント
+---@param out string[]
+local function append_block_lines(lines, indent, out)
+  local pad = string.rep(" ", indent)
+  for _, line in ipairs(lines) do
+    -- 空行は字下げなしで書く（末尾空白を作らない）。読み戻しでは空行として本文に入る
+    table.insert(out, line == "" and "" or pad .. line)
+  end
+end
+
 ---@param map table
 ---@param indent integer
 ---@param out string[]
@@ -279,7 +385,11 @@ function encode_map(map, indent, out, priority)
 
   for _, key in ipairs(sorted_keys(map, priority)) do
     local value = map[key]
-    if type(value) ~= "table" then
+    if is_block_string(value) then
+      local header, body_lines = block_scalar_parts(value)
+      table.insert(out, pad .. key .. ": " .. header)
+      append_block_lines(body_lines, indent + INDENT_STEP, out)
+    elseif type(value) ~= "table" then
       table.insert(out, pad .. key .. ": " .. encode_scalar(value))
     elseif is_sequence(value) then
       table.insert(out, pad .. key .. ":")
@@ -299,7 +409,11 @@ function encode_sequence(sequence, indent, out, priority)
   local pad = string.rep(" ", indent)
 
   for _, item in ipairs(sequence) do
-    if type(item) ~= "table" then
+    if is_block_string(item) then
+      local header, body_lines = block_scalar_parts(item)
+      table.insert(out, pad .. "- " .. header)
+      append_block_lines(body_lines, indent + INDENT_STEP, out)
+    elseif type(item) ~= "table" then
       table.insert(out, pad .. "- " .. encode_scalar(item))
     else
       -- マップ要素は1段深いインデントで書いてから、先頭行の空白2つを `- ` に差し替える。

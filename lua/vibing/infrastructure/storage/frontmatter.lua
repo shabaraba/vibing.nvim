@@ -16,6 +16,15 @@ local function trim(s)
   return s:match("^%s*(.-)%s*$")
 end
 
+---閉じ区切りは行頭の `---` だけ。字下げされた `---` はブロックスカラー本文の1行であり得る
+---（`handoff_state` の本文に `---` の行が入る）ため、trim して判定すると本文の途中で
+---frontmatterが閉じてしまう。末尾の空白・CRは吸収する
+---@param line string
+---@return boolean
+local function is_frontmatter_delimiter(line)
+  return line:match("^%-%-%-%s*$") ~= nil
+end
+
 ---旧frontmatterキー名 → 実行時キー名。`permissions_mode`(複数形)は過去のREADMEが案内していた
 ---綴りで、実行時に読まれるのは`permission_mode`(単数形)だった。
 ---
@@ -52,7 +61,7 @@ function M.parse(content)
 
   local end_index = nil
   for i = 2, #lines do
-    if trim(lines[i]) == FRONTMATTER_END then
+    if is_frontmatter_delimiter(lines[i]) then
       end_index = i
       break
     end
@@ -115,6 +124,7 @@ local KEY_ORDER = {
   "orchestrated_by",
   "handoff_state_count",
   "handoff_state_hash",
+  "handoff_state",
   "working_dir",
   "agent",
   "model",
@@ -222,7 +232,7 @@ local function read_region(next_line)
       return nil
     end
     table.insert(region, line)
-    if trim(line) == FRONTMATTER_END then
+    if is_frontmatter_delimiter(line) then
       return region
     end
   end

@@ -183,6 +183,76 @@ describe("yaml.encode", function()
   end)
 end)
 
+describe("yaml literal block scalars", function()
+  it("reads the clip default with exactly one trailing newline", function()
+    local data = Yaml.decode({ "note: |", "  first", "  second", "model: opus" })
+
+    assert.equals("first\nsecond\n", data.note)
+    assert.equals("opus", data.model)
+  end)
+
+  it("reads strip and keep chomping", function()
+    assert.equals("first\nsecond", Yaml.decode({ "note: |-", "  first", "  second" }).note)
+    assert.equals(
+      "first\n\n\n",
+      Yaml.decode({ "note: |+", "  first", "", "", "model: opus" }).note
+    )
+  end)
+
+  it("keeps structural-looking lines as literal content", function()
+    local data = Yaml.decode({
+      "note: |-",
+      "  # not a comment",
+      "  ---",
+      "  key: value",
+      "  - item",
+      "model: opus",
+    })
+
+    assert.equals("# not a comment\n---\nkey: value\n- item", data.note)
+    assert.equals("opus", data.model)
+  end)
+
+  it("preserves indentation relative to the first content line", function()
+    local data = Yaml.decode({ "note: |-", "    def f():", "        return 1" })
+
+    assert.equals("def f():\n    return 1", data.note)
+  end)
+
+  it("reads a block scalar as a sequence item and as a nested map value", function()
+    local data = Yaml.decode({
+      "items:",
+      "  - |",
+      "    alpha",
+      "    beta",
+      "  - gamma",
+      "  - task: |-",
+      "      line one",
+      "      line two",
+      "    path: chat/a.md",
+    })
+
+    assert.same({
+      "alpha\nbeta\n",
+      "gamma",
+      { task = "line one\nline two", path = "chat/a.md" },
+    }, data.items)
+  end)
+
+  it("writes the chomping indicator that round-trips the trailing newlines", function()
+    assert.same({ "note: |-", "  first", "  second" }, Yaml.encode({ note = "first\nsecond" }))
+    assert.same({ "note: |", "  first", "  second" }, Yaml.encode({ note = "first\nsecond\n" }))
+    assert.same({ "note: |+", "  first", "" }, Yaml.encode({ note = "first\n\n" }))
+  end)
+
+  it("writes multiline sequence items as block scalars", function()
+    assert.same(
+      { "items:", "  - |-", "    alpha", "    beta", "  - gamma" },
+      Yaml.encode({ items = { "alpha\nbeta", "gamma" } })
+    )
+  end)
+end)
+
 describe("yaml round trip", function()
   it("returns the same table it was given", function()
     local original = {
@@ -195,6 +265,8 @@ describe("yaml round trip", function()
         { path = "chat/worker.md", task = 'PR #688: "review", then merge' },
       },
       window = { position = "right", width = 80 },
+      handoff_state = "### 目的・完了条件\n\n- 直す\n\n---\n\n## メモ\n- 続き",
+      notes = { "一行目\n二行目", "単行" },
     }
 
     assert.same(original, Yaml.decode(Yaml.encode(original)))
