@@ -287,9 +287,10 @@ fingerprint of all of them. They are written automatically; do not edit
 them by hand. Deleting them is safe but wasteful — every exchange then
 counts as not yet reflected and is sent to the next update again. When the
 next session starts through `/recall` and a `## handoff-state` section is
-present and small enough to embed, the state plus any not-yet-reflected
-exchanges are handed to the new session instead of the whole history being
-re-read; otherwise `/recall` re-reads the chat in full as before.
+present and the payload built from it fits the size limit, the state plus
+any not-yet-reflected exchanges are handed to the new session instead of
+the whole history being re-read; otherwise `/recall` re-reads the chat in
+full as before.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
