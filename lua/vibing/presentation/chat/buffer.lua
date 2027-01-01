@@ -1359,6 +1359,9 @@ function ChatBuffer:send_message(opts)
     get_cwd = function()
       return self:get_cwd()
     end,
+    on_turn_completed = function()
+      require("vibing.application.chat.handoff_state").after_turn_completed(self)
+    end,
     clear_forked_from = function()
       self:update_frontmatter("forked_from", nil)
     end,

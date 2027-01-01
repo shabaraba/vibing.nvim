@@ -328,6 +328,24 @@ no closing delimiter]]
       assert.is_nil(frontmatter.buffer_region(make_buf({ "---", "vibing.nvim: true" })))
     end)
 
+    it("does not end the region at an indented --- inside a block scalar", function()
+      local region = frontmatter.buffer_region(make_buf({
+        "---",
+        "vibing.nvim: true",
+        "handoff_state: |-",
+        "  ### 目的・完了条件",
+        "",
+        "  ---",
+        "",
+        "  - 続きです",
+        "---",
+        "# Vibing Chat",
+      }))
+
+      assert.equals(9, #region)
+      assert.equals("---", region[#region])
+    end)
+
     it("returns nil when the buffer does not open with a frontmatter", function()
       assert.is_nil(frontmatter.buffer_region(make_buf({ "# notes", "---", "key: value", "---" })))
     end)

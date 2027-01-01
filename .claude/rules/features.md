@@ -60,6 +60,35 @@ Read the linked file before changing that path.
   route where the pool killed nothing; it says nothing about whether a subagent survived). **Reporting is
   the default**, so a route added later wakes rather than silently dropping the wake.
 
+## Handoff State
+
+`handbook/configuration.md` → "Handoff State"; the per-module reasoning lives in
+`application/chat/handoff_state.lua`'s docstring.
+
+- **`handoff_state` is not `## summary`.** The summary is a body section regenerated from the
+  whole conversation for a human reader; the handoff state lives in frontmatter as a YAML literal
+  block scalar and is updated incrementally (previous state plus only the unreflected exchanges)
+  for a fresh session to resume from. Neither one's update may touch the other.
+- **The frontmatter marker is count + cumulative fingerprint, and a mismatch means "nothing
+  reflected".** The `count` inside `handoff_state` alone would silently skip exchanges after a
+  hand edit of the history; the `hash` beside it covers every folded exchange, and any mismatch
+  resends everything. A marker whose fields were deleted is likewise ignored and rebuilt from all
+  exchanges. The frontmatter
+  region ends only at a column-0 `---`: indented ones are block-scalar content (`handoff_state`
+  bodies legitimately contain them).
+- **A failed update never advances the marker.** The last good state stands and the same exchanges
+  are resent next turn; a result generated over a hand edit made during the call is discarded, not
+  saved over the edit. Error, cancelled and rate-limited turns never trigger an update at all.
+  Unreflected exchanges beyond one update's budget fold oldest-first in batches — the marker
+  advances only over exchanges actually sent, never over omitted ones.
+- **`/recall` falls back, never truncates.** With no field, or a payload over
+  `MAX_RESUME_CHARS`, `/recall` keeps its full-re-read prompt; unreflected exchanges are embedded
+  and budget omissions are flagged, never dropped silently. Margin-truncation schemes for recall
+  payloads are not an acceptable way to fit the limit.
+- **One lightweight helper call per completed turn, off by default** (`chat.handoff_state.enabled`),
+  like the other token-spending features. Updates are coalesced per buffer and deferred while the
+  next turn is sending; nothing discards a session automatically.
+
 ## AskUserQuestion
 
 `handbook/features/chat-ui.md`; the invariants are in `permissions.md` → "Asking a Question".
