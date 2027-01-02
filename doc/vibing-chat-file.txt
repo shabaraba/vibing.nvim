@@ -36,12 +36,11 @@ with YAML frontmatter: >
     delegated_scope:                          # optional: see below
       - Bash(npm:*)
     handoff_state:
-      purpose: |-
-        - ...
-      constraints: |-
-        - ...
-      count: 12
-      hash: <sha256>
+      - purpose: ...
+        done:
+          - ...
+    handoff_state_count: 12
+    handoff_state_hash: <sha256>
     language: ja                              # optional
     ---
 <
@@ -274,22 +273,28 @@ way. The table of what is worth setting is in `handbook/configuration.md` →
 "Claude CLI Environment Variables".
 
 With `chat.handoff_state.enabled` (default off), each completed turn also
-updates `handoff_state` in the frontmatter: a nested map whose six fields
-(`purpose`, `decisions`, `constraints`, `done`, `remaining`, `evidence`)
-are YAML literal block scalars, plus the `count` and `hash` progress
-marker. It records, in six parts, the purpose and completion criteria,
-decisions with their reasons and rejected alternatives, standing
-constraints and approval scope, what is done and verified, what is
-unfinished or uncertain and next, and the evidence behind them. It is not
+updates `handoff_state` in the frontmatter: a list of per-purpose bundles.
+Each bundle carries its purpose and completion criteria, decisions with
+their reasons and rejected alternatives, standing constraints and approval
+scope, what is done and verified, and what is unfinished or uncertain and
+next, as YAML lists; evidence rides on the line of the claim it supports
+instead of sitting in a list of its own, so a purpose, its progress and
+its proof can be read in one place. A first bundle whose purpose is
+`全体に共通` holds the constraints and decisions that apply to every
+purpose. The `handoff_state_count` and `handoff_state_hash` keys beside
+the list are its progress marker. It is not
 the summary: `## summary` in the body is a human-readable record
 `:VibingSummarize` regenerates from the whole conversation, while the
 handoff state is updated incrementally — previous state plus only the new
 exchanges — so a fresh AI session can resume the work from it. Edit it by
-hand any time (keep the block indentation); the next update builds on your
+hand any time (keep the list indentation); the next update builds on your
 edit. Deleting the field turns the feature off for that chat until the next
-update rewrites it.
+update rewrites it. Chats written by an older version — a flat map of six
+fields with the marker nested inside — are still read as they are, and the
+next update rewrites them in the bundle form.
 
-The `count` and `hash` inside `handoff_state` are its progress marker: how
+The `handoff_state_count` and `handoff_state_hash` beside `handoff_state`
+are its progress marker: how
 many exchanges it already includes, and a cumulative fingerprint of all of
 them. They are written automatically; do not edit them by hand. Deleting
 them is safe but wasteful — every exchange then counts as not yet reflected

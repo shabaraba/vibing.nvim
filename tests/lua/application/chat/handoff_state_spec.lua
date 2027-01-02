@@ -71,20 +71,31 @@ describe("handoff_state", function()
       frontmatter[key] = value
       return true
     end
+    cb.update_frontmatter_fields = function(_, updates)
+      for key, value in pairs(updates) do
+        frontmatter[key] = value
+      end
+      return true
+    end
     return cb
   end
 
   local function state_of(cb)
-    local map = cb.frontmatter.handoff_state
-    if type(map) ~= "table" then
+    local value = cb.frontmatter.handoff_state
+    if type(value) ~= "table" then
       return nil
     end
     local parts = {}
-    for _, key in ipairs({ "purpose", "decisions", "constraints", "done", "remaining", "evidence" }) do
-      if type(map[key]) == "string" then
-        parts[#parts + 1] = map[key]
+    local function collect(v)
+      if type(v) == "string" then
+        parts[#parts + 1] = v
+      elseif type(v) == "table" then
+        for _, item in pairs(v) do
+          collect(item)
+        end
       end
     end
+    collect(value)
     if #parts == 0 then
       return nil
     end
@@ -114,16 +125,14 @@ describe("handoff_state", function()
     return adapter
   end
 
-  -- 生成モデルが返す形の完全な応答（6節つき）。本文は目的節に置く
+  -- 生成モデルが返す形の完全な応答（束1件）。本文は実施節の項目に置く
   local function state(body)
+    local item = body:match("^%-%s+(.*)$") or body
     return "## handoff-state\n\n"
-      .. "### 目的・完了条件\n\n"
-      .. body
-      .. "\n\n### 決定と理由／却下案\n\n- なし"
-      .. "\n\n### 有効な制約と承認範囲\n\n- なし"
-      .. "\n\n### 実施・検証済み事項\n\n- なし"
-      .. "\n\n### 未完了・不確実性と次の作業\n\n- なし"
-      .. "\n\n### 根拠\n\n- なし"
+      .. "### 目的: テストの目的\n\n"
+      .. "#### 実施・検証済み事項\n\n- "
+      .. item
+      .. "\n\n#### 未完了・不確実性と次の作業\n\n- なし"
   end
 
   before_each(function()
@@ -186,6 +195,15 @@ describe("handoff_state", function()
           handoff_state = { count = 9, hash = HandoffState._prefix_fingerprint(exchanges, 2) },
         }, exchanges)
       )
+      -- 新形式の兄弟キーでも同じマーカーとして読む
+      assert.equals(
+        2,
+        HandoffState._reflected_upto({
+          handoff_state = { { purpose = "対象" } },
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
+        }, exchanges)
+      )
     end)
 
     it("invalidates the marker when an earlier reflected exchange was edited", function()
@@ -220,7 +238,7 @@ describe("handoff_state", function()
     end)
 
     it("writes the first state and advances the marker on success", function()
-      local adapter = sync_adapter({ content = state("### 目的・完了条件\n- テストを直す") })
+      local adapter = sync_adapter({ content = state("- テストを直す") })
       local conversation = exchange("最初の依頼です", "最初の回答です")
       local cb = chat_buffer({ conversation = conversation })
 
@@ -234,8 +252,8 @@ describe("handoff_state", function()
       local written = state_of(cb)
       assert.is_truthy(written)
       assert.is_truthy(written:find("テストを直す", 1, true))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
-      assert.equals(HandoffState._prefix_fingerprint(HandoffState._exchanges(conversation), 1), (cb.frontmatter.handoff_state or {}).hash)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
+      assert.equals(HandoffState._prefix_fingerprint(HandoffState._exchanges(conversation), 1), cb.frontmatter.handoff_state_hash)
     end)
 
     it("keeps fenced user content instead of cleaning it away like the summary path", function()
@@ -263,7 +281,8 @@ describe("handoff_state", function()
       local cb = chat_buffer({
         conversation = conversation,
         frontmatter = {
-          handoff_state = { count = 2, hash = HandoffState._prefix_fingerprint(exchanges, 2) },
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
         },
       })
       local adapter = sync_adapter({ content = state("- 作り直した状態") })
@@ -273,7 +292,7 @@ describe("handoff_state", function()
       -- マーカーだけを信じると最初の2件が飛ぶ。本文フィールドが無いので全件渡る
       assert.equals(1, #adapter.calls)
       assert.is_truthy(adapter.calls[1].prompt:find("最初の依頼です", 1, true))
-      assert.equals(3, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(3, cb.frontmatter.handoff_state_count)
     end)
 
     it("folds an over-budget backlog oldest-first without marking unsent exchanges reflected", function()
@@ -287,18 +306,18 @@ describe("handoff_state", function()
 
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
-      local first_marker = (cb.frontmatter.handoff_state or {}).count
+      local first_marker = cb.frontmatter.handoff_state_count
       assert.is_true(first_marker > 0 and first_marker < 30, "first batch marker: " .. tostring(first_marker))
       assert.is_nil(adapter.calls[1].prompt:find("依頼30です", 1, true))
 
       for _ = 1, 10 do
-        if (cb.frontmatter.handoff_state or {}).count == 30 then
+        if cb.frontmatter.handoff_state_count == 30 then
           break
         end
         HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
       end
 
-      assert.equals(30, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(30, cb.frontmatter.handoff_state_count)
       assert.is_truthy(adapter.calls[2].prompt:find("依頼30です", 1, true))
     end)
 
@@ -319,7 +338,7 @@ describe("handoff_state", function()
       assert.is_truthy(second.calls[1].prompt:find("一回目の状態", 1, true))
       assert.is_truthy(second.calls[1].prompt:find("三番目の依頼です", 1, true))
       assert.is_nil(second.calls[1].prompt:find("最初の依頼です", 1, true))
-      assert.equals(2, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(2, cb.frontmatter.handoff_state_count)
     end)
 
     it("does not call the model again when nothing is unreflected", function()
@@ -349,14 +368,14 @@ describe("handoff_state", function()
       })
 
       assert.equals(before, state_of(cb))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("warns when the frontmatter writer reports failure by returning false instead of raising", function()
       local cb = chat_buffer({ conversation = exchange("依頼です", "回答です") })
-      -- 実物の update_frontmatter は frontmatter が消えた場合に例外でなく false を返す。
+      -- 実物の書き戻しは frontmatter が消えた場合に例外でなく false を返す。
       -- 状態とマーカーは1回の書き込みになったため、失敗時はどちらも残らない
-      cb.update_frontmatter = function()
+      cb.update_frontmatter_fields = function()
         return false
       end
 
@@ -394,7 +413,7 @@ describe("handoff_state", function()
         config = enabled_config,
         adapter = sync_adapter({ error = "usage limit reached" }),
       })
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
 
       -- 失敗した更新の交換は捨てられていない。次に成功したターンで両方まとめて畳み直す
       cb.conversation = join_conversation(
@@ -408,7 +427,7 @@ describe("handoff_state", function()
       assert.equals(1, #recovered.calls)
       assert.is_truthy(recovered.calls[1].prompt:find("二番目の依頼です", 1, true))
       assert.is_truthy(recovered.calls[1].prompt:find("三番目の依頼です", 1, true))
-      assert.equals(3, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(3, cb.frontmatter.handoff_state_count)
     end)
 
     it("keeps the previous state when the response lacks the required sections", function()
@@ -429,7 +448,7 @@ describe("handoff_state", function()
       })
 
       assert.equals(before, state_of(cb))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("sends every message of a single oversized exchange instead of dropping its middle", function()
@@ -445,7 +464,7 @@ describe("handoff_state", function()
       assert.equals(1, #adapter.calls)
       assert.is_truthy(adapter.calls[1].prompt:find("回答5です", 1, true))
       assert.is_truthy(adapter.calls[1].prompt:find("回答60です", 1, true))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("keeps the failure marker of an earlier failed turn when folding it in", function()
@@ -467,7 +486,7 @@ describe("handoff_state", function()
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
       assert.is_truthy(adapter.calls[1].prompt:find("**Error:** permission denied", 1, true))
-      assert.equals(3, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(3, cb.frontmatter.handoff_state_count)
     end)
 
     it("rejects a state that would push the frontmatter past the scan ceiling", function()
@@ -487,20 +506,15 @@ describe("handoff_state", function()
       for _ = 1, 2100 do
         filler[#filler + 1] = "- x"
       end
-      local oversized = "## handoff-state\n\n### 目的・完了条件\n\n"
+      local oversized = "## handoff-state\n\n### 目的: 対象\n\n#### 実施・検証済み事項\n\n"
         .. table.concat(filler, "\n")
-        .. "\n\n### 決定と理由／却下案\n\n- なし"
-        .. "\n\n### 有効な制約と承認範囲\n\n- なし"
-        .. "\n\n### 実施・検証済み事項\n\n- なし"
-        .. "\n\n### 未完了・不確実性と次の作業\n\n- なし"
-        .. "\n\n### 根拠\n\n- なし"
       HandoffState.after_turn_completed(cb, {
         config = enabled_config,
         adapter = sync_adapter({ content = oversized }),
       })
 
       assert.equals(before, state_of(cb))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("does not rewrite the section when the model returns it unchanged, but advances the marker", function()
@@ -521,7 +535,7 @@ describe("handoff_state", function()
       })
 
       assert.are.same(lines_before, vim.api.nvim_buf_get_lines(cb.buf, 0, -1, false))
-      assert.equals(2, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(2, cb.frontmatter.handoff_state_count)
     end)
 
     it("discards the result when the user edited the section while the update was running", function()
@@ -531,7 +545,7 @@ describe("handoff_state", function()
       assert.is_true(HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter }))
 
       -- 生成中にユーザーが状態を手で書き換えた
-      cb.frontmatter.handoff_state = { purpose = "- 手編集です" }
+      cb.frontmatter.handoff_state = { { purpose = "手編集の目的", done = { "手編集です" } } }
 
       adapter.complete({ content = state("- 自動生成です") })
 
@@ -539,7 +553,7 @@ describe("handoff_state", function()
       assert.is_truthy(kept)
       assert.is_truthy(kept:find("手編集です", 1, true))
       assert.is_nil(kept:find("自動生成です", 1, true))
-      assert.is_nil((cb.frontmatter.handoff_state or {}).count)
+      assert.is_nil(cb.frontmatter.handoff_state_count)
     end)
 
     it("retries on the hand-edited state when a follow-up was queued during generation", function()
@@ -548,7 +562,7 @@ describe("handoff_state", function()
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
       -- 生成中に手編集が入り、さらに別のターンの完了が溜まる
-      cb.frontmatter.handoff_state = { purpose = "- 手編集です" }
+      cb.frontmatter.handoff_state = { { purpose = "手編集の目的", done = { "手編集です" } } }
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
 
       adapter.complete({ content = state("- 自動生成です") })
@@ -563,7 +577,7 @@ describe("handoff_state", function()
       local kept = state_of(cb)
       assert.is_truthy(kept:find("編集を土台にした状態", 1, true))
       assert.is_nil(kept:find("自動生成です", 1, true))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
 
     it("skips the update without a model call when the previous state is oversized", function()
@@ -573,7 +587,7 @@ describe("handoff_state", function()
       end
       local cb = chat_buffer({
         conversation = exchange("依頼", "回答"),
-        frontmatter = { handoff_state = { purpose = table.concat(body_lines, "\n") } },
+        frontmatter = { handoff_state = { { purpose = "対象", done = body_lines } } },
       })
       local adapter = sync_adapter({ content = state("- 状態") })
 
@@ -581,7 +595,7 @@ describe("handoff_state", function()
 
       assert.is_false(handled)
       assert.equals(0, #adapter.calls)
-      assert.is_nil((cb.frontmatter.handoff_state or {}).count)
+      assert.is_nil(cb.frontmatter.handoff_state_count)
     end)
 
     it("coalesces a turn that finishes during generation into one follow-up update", function()
@@ -610,7 +624,7 @@ describe("handoff_state", function()
       assert.is_truthy(adapter.calls[2]:find("三番目の依頼です", 1, true))
 
       adapter.complete({ content = state("- 二回目の状態") })
-      assert.equals(3, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(3, cb.frontmatter.handoff_state_count)
       assert.is_truthy(state_of(cb):find("二回目の状態", 1, true))
     end)
 
@@ -622,14 +636,14 @@ describe("handoff_state", function()
       cb.sending = true
       adapter.complete({ content = state("- 生成された状態") })
       assert.is_nil(state_of(cb))
-      assert.is_nil((cb.frontmatter.handoff_state or {}).count)
+      assert.is_nil(cb.frontmatter.handoff_state_count)
 
       cb.sending = false
       HandoffState.after_turn_completed(cb, { config = enabled_config, adapter = adapter })
       assert.equals(2, #adapter.calls)
       adapter.complete({ content = state("- 生成された状態") })
       assert.is_truthy(state_of(cb):find("生成された状態", 1, true))
-      assert.equals(1, (cb.frontmatter.handoff_state or {}).count)
+      assert.equals(1, cb.frontmatter.handoff_state_count)
     end)
   end)
 
@@ -644,11 +658,10 @@ describe("handoff_state", function()
         conversation = conversation,
         frontmatter = {
           handoff_state = {
-            count = 1,
-            hash = HandoffState._prefix_fingerprint(exchanges, 1),
-            purpose = "- 状態の要点です",
-            constraints = "- commit/push/PRはしない",
+            { purpose = "状態の要点です", constraints = { "commit/push/PRはしない" } },
           },
+          handoff_state_count = 1,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
         },
       })
     end
@@ -664,7 +677,7 @@ describe("handoff_state", function()
       assert.is_truthy(payload:find("do not fetch the full buffer", 1, true))
     end)
 
-    it("says everything is already folded when no exchange is unreflected", function()
+    it("still resumes from the legacy flat map with its nested marker", function()
       local conversation = join_conversation(
         exchange("最初の依頼です", "最初の回答です"),
         exchange("二番目の依頼です", "二番目の回答です")
@@ -674,10 +687,35 @@ describe("handoff_state", function()
         conversation = conversation,
         frontmatter = {
           handoff_state = {
-            count = 2,
-            hash = HandoffState._prefix_fingerprint(exchanges, 2),
+            count = 1,
+            hash = HandoffState._prefix_fingerprint(exchanges, 1),
             purpose = "- 状態の要点です",
+            constraints = "- commit/push/PRはしない",
           },
+        },
+      })
+
+      local payload = HandoffState.resume_payload(cb)
+
+      assert.is_truthy(payload)
+      assert.is_truthy(payload:find("状態の要点です", 1, true))
+      assert.is_truthy(payload:find("commit/push/PRはしない", 1, true))
+      assert.is_truthy(payload:find("二番目の依頼です", 1, true))
+      assert.is_nil(payload:find("最初の依頼です", 1, true))
+    end)
+
+    it("says everything is already folded when no exchange is unreflected", function()
+      local conversation = join_conversation(
+        exchange("最初の依頼です", "最初の回答です"),
+        exchange("二番目の依頼です", "二番目の回答です")
+      )
+      local exchanges = HandoffState._exchanges(conversation)
+      local cb = chat_buffer({
+        conversation = conversation,
+        frontmatter = {
+          handoff_state = { { purpose = "状態の要点です" } },
+          handoff_state_count = 2,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 2),
         },
       })
 
@@ -706,11 +744,9 @@ describe("handoff_state", function()
       local cb = chat_buffer({
         conversation = conversation,
         frontmatter = {
-          handoff_state = {
-            count = 1,
-            hash = HandoffState._prefix_fingerprint(exchanges, 1),
-            purpose = "- 状態の要点です",
-          },
+          handoff_state = { { purpose = "状態の要点です" } },
+          handoff_state_count = 1,
+          handoff_state_hash = HandoffState._prefix_fingerprint(exchanges, 1),
         },
       })
 
@@ -740,7 +776,7 @@ describe("handoff_state", function()
       end
       local cb = chat_buffer({
         conversation = exchange("依頼", "回答"),
-        frontmatter = { handoff_state = { purpose = table.concat(body_lines, "\n") } },
+        frontmatter = { handoff_state = { { purpose = "対象", done = body_lines } } },
       })
       assert.is_nil(HandoffState.resume_payload(cb))
     end)
@@ -755,33 +791,39 @@ describe("handoff_state", function()
     }, "body")
     local updated = Frontmatter.update(content, {
       handoff_state = {
-        count = 3,
-        hash = "abc123",
-        purpose = "- 直す\n\n---\n\n## メモ\n- 続き",
-        constraints = "- commit/push/PRはしない",
+        {
+          purpose = "対象",
+          constraints = { "commit/push/PRはしない" },
+          done = { "直す\n\n---\n\n## メモ\n- 続き" },
+        },
       },
+      handoff_state_count = 3,
+      handoff_state_hash = "abc123",
     })
 
     local data = Frontmatter.parse(updated)
-    assert.equals(3, data.handoff_state.count)
-    assert.equals("abc123", data.handoff_state.hash)
-    -- 本文はネストしたブロックスカラーで往復し、見出しや `---` の行でfrontmatterが閉じない
-    assert.equals("- 直す\n\n---\n\n## メモ\n- 続き", data.handoff_state.purpose)
-    assert.equals("- commit/push/PRはしない", data.handoff_state.constraints)
+    assert.equals(3, data.handoff_state_count)
+    assert.equals("abc123", data.handoff_state_hash)
+    -- 束は配列として往復し、項目中の見出しや `---` の行でfrontmatterが閉じない
+    assert.equals("対象", data.handoff_state[1].purpose)
+    assert.same({ "commit/push/PRはしない" }, data.handoff_state[1].constraints)
+    assert.same({ "直す\n\n---\n\n## メモ\n- 続き" }, data.handoff_state[1].done)
     assert.equals(".", data.working_dir)
 
     local lines = Frontmatter.serialize_lines(data)
-    local count_line, working_dir_line
+    local state_line, count_line, hash_line, working_dir_line
     for i, line in ipairs(lines) do
       if line:match("^handoff_state:") then
+        state_line = i
+      elseif line:match("^handoff_state_count:") then
         count_line = i
-      end
-      if line:match("^working_dir:") then
+      elseif line:match("^handoff_state_hash:") then
+        hash_line = i
+      elseif line:match("^working_dir:") then
         working_dir_line = i
       end
     end
-    assert.is_truthy(count_line)
-    assert.is_truthy(working_dir_line)
-    assert.is_true(count_line < working_dir_line)
+    assert.is_truthy(state_line and count_line and hash_line and working_dir_line)
+    assert.is_true(state_line < count_line and count_line < hash_line and hash_line < working_dir_line)
   end)
 end)

@@ -130,6 +130,36 @@ describe("yaml.encode", function()
     assert.same({ "session_id: abc", "language: ja", "alpha: 2", "zebra: 1" }, lines)
   end)
 
+  it("orders a named field's keys by that field's own order", function()
+    local lines = Yaml.encode({
+      handoff_state = { hash = "abc", constraints = "c", purpose = "p", count = 1 },
+      session_id = "s",
+    }, { "session_id" }, { handoff_state = { "purpose", "constraints", "count", "hash" } })
+
+    assert.same({
+      "session_id: s",
+      "handoff_state:",
+      "  purpose: p",
+      "  constraints: c",
+      "  count: 1",
+      "  hash: abc",
+    }, lines)
+  end)
+
+  it("orders sequence item keys by the named field's order", function()
+    local lines = Yaml.encode({
+      handoff_state = { { hash = "abc", purpose = "p", done = { "d" } } },
+    }, {}, { handoff_state = { "purpose", "done", "hash" } })
+
+    assert.same({
+      "handoff_state:",
+      "  - purpose: p",
+      "    done:",
+      "      - d",
+      "    hash: abc",
+    }, lines)
+  end)
+
   it("writes a flat list", function()
     assert.same({ "permissions_allow:", "  - Read", "  - Edit" }, Yaml.encode({ permissions_allow = { "Read", "Edit" } }))
   end)

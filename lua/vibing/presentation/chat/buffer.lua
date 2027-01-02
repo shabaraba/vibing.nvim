@@ -684,6 +684,14 @@ function ChatBuffer:update_frontmatter(key, value, update_timestamp)
   return FrontmatterHandler.update_field(self.buf, key, value, update_timestamp)
 end
 
+---フロントマターの複数フィールドを1回の書き戻しで更新
+---@param updates table<string, any>
+---@param update_timestamp? boolean
+---@return boolean success
+function ChatBuffer:update_frontmatter_fields(updates, update_timestamp)
+  return FrontmatterHandler.update_fields(self.buf, updates, update_timestamp)
+end
+
 ---フロントマターのリストフィールドを更新（追加/削除）
 ---@param key string フィールド名
 ---@param value string|table 追加/削除する要素（`orchestrated` はマップ要素になりうる）

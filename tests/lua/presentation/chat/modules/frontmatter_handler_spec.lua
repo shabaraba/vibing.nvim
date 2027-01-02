@@ -70,6 +70,46 @@ describe("frontmatter_handler.update_field", function()
   end)
 end)
 
+describe("frontmatter_handler.update_fields", function()
+  local buf
+
+  local function open(lines)
+    buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    return buf
+  end
+
+  after_each(function()
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end)
+
+  it("writes a bundle list and its sibling marker keys together", function()
+    open({ "---", "session_id: abc", "working_dir: .", "---", "" })
+
+    assert.is_true(handler.update_fields(buf, {
+      handoff_state = { { purpose = "対象", done = { "済" } } },
+      handoff_state_count = 2,
+      handoff_state_hash = "abc123",
+    }, false))
+
+    local data = handler.parse(buf)
+    assert.same({ { purpose = "対象", done = { "済" } } }, data.handoff_state)
+    assert.equals(2, data.handoff_state_count)
+    assert.equals("abc123", data.handoff_state_hash)
+    assert.is_nil(data.updated_at)
+  end)
+
+  it("refuses an empty update set without touching the buffer", function()
+    open({ "---", "session_id: abc", "---", "" })
+    local before = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+
+    assert.is_false(handler.update_fields(buf, {}, false))
+    assert.same(before, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  end)
+end)
+
 describe("frontmatter_handler.update_list", function()
   local buf
 

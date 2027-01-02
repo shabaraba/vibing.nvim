@@ -140,6 +140,44 @@ session_id: abc
       }, order)
     end)
 
+    it("should serialize handoff_state bundles in reading order with the marker beside them", function()
+      local serialized = frontmatter.serialize({
+        session_id = "abc",
+        working_dir = ".",
+        handoff_state_count = 3,
+        handoff_state = {
+          {
+            remaining = { "次" },
+            purpose = "目的",
+            done = { "済" },
+            constraints = { "制約" },
+            decisions = { "決定" },
+          },
+        },
+        handoff_state_hash = "deadbeef",
+      })
+      local top_order = {}
+      local bundle_order = {}
+      for _, line in ipairs(vim.split(serialized, "\n", { plain = true })) do
+        local top = line:match("^([%w_%.]+):")
+        if top then
+          table.insert(top_order, top)
+        end
+        local nested = line:match("^    ([%w_]+):") or line:match("^  %- ([%w_]+):")
+        if nested then
+          table.insert(bundle_order, nested)
+        end
+      end
+      assert.same({
+        "session_id",
+        "handoff_state",
+        "handoff_state_count",
+        "handoff_state_hash",
+        "working_dir",
+      }, top_order)
+      assert.same({ "purpose", "decisions", "constraints", "done", "remaining" }, bundle_order)
+    end)
+
     it("should round-trip an empty list as a truthy but empty table", function()
       -- 空リストは値なしの `orchestrated:` 行になり、パースすると `{}` に戻る。真値なので
       -- `if not value` では弾けず、読む側は `#value == 0` を見る必要がある
