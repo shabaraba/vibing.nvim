@@ -101,11 +101,19 @@ function M.create(name, goal)
 end
 
 ---@return string[]
+function M.state_files()
+  return vim.fn.glob(projects_dir() .. "/*/project.json", false, true)
+end
+
+---@param file string
+---@return string
+function M.name_of(file)
+  return vim.fn.fnamemodify(file, ":h:t")
+end
+
+---@return string[]
 function M.names()
-  local names = {}
-  for _, file in ipairs(vim.fn.glob(projects_dir() .. "/*/project.json", false, true)) do
-    table.insert(names, vim.fn.fnamemodify(file, ":h:t"))
-  end
+  local names = vim.tbl_map(M.name_of, M.state_files())
   table.sort(names)
   return names
 end
@@ -118,37 +126,6 @@ function M.update(name, change)
   change(project)
   M.save(project)
   return project
-end
-
----@param old_path string
----@param new_path string
-function M.rename_chat(old_path, new_path)
-  local root = Git.get_root() or false
-  local old_abs = vim.fn.resolve(vim.fn.fnamemodify(old_path, ":p"))
-  local new_display = Git.to_display_path(new_path, root)
-
-  ---@param display_path string?
-  ---@return boolean
-  local function is_renamed(display_path)
-    return display_path ~= nil and vim.fn.resolve(Git.from_display_path(display_path, root)) == old_abs
-  end
-
-  for _, name in ipairs(M.names()) do
-    local project = M.load(name)
-    local changed = is_renamed(project.coordinator)
-    if changed then
-      project.coordinator = new_display
-    end
-    for _, task in ipairs(project.tasks) do
-      if is_renamed(task.chat) then
-        task.chat = new_display
-        changed = true
-      end
-    end
-    if changed then
-      M.save(project)
-    end
-  end
 end
 
 return M
