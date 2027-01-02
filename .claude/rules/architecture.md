@@ -335,7 +335,8 @@ Each chat buffer maintains its own session ID; processes and turns are keyed by 
 
 One chat can create and drive others: `nvim_chat_create` (MCP) → `rpc/handlers/chat.lua` →
 `application/chat/use_cases/create_chat.lua`. The workflow is the bundled
-`agent-plugin/skills/vibing-orchestrate/SKILL.md`; there is no command and no scheduler.
+`agent-plugin/skills/vibing-orchestrate/SKILL.md`; there is no command and no
+scheduler. `:VibingProject` adds both on top: `handbook/architecture/projects.md`.
 
 - **The chat file path is the identifier; a bufnr is a per-session resolution of it.**
   `nvim_chat_send_message` and `nvim_get_buffer` take `file_path` or `bufnr` and **refuse a call
