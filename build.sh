@@ -241,17 +241,33 @@ readonly NPM_QUIET_FLAGS=(--no-audit --no-fund --silent)
 # commits and that would change the MCP server's build fingerprint.
 readonly NPM_INSTALL_FLAGS=("${NPM_QUIET_FLAGS[@]}" --no-package-lock)
 
-install_dependencies() {
+readonly PNPM_INSTALL_FLAGS=(--reporter=silent --config.confirmModulesPurge=false)
+
+pnpm_accepts_root_workspace_file() {
+    (cd "$SCRIPT_DIR" && pnpm --version &> /dev/null)
+}
+
+install_root_dependencies() {
+    if [ "$PACKAGE_MANAGER" = npm ]; then
+        npm install "${NPM_INSTALL_FLAGS[@]}"
+    elif pnpm_accepts_root_workspace_file; then
+        pnpm install "${PNPM_INSTALL_FLAGS[@]}"
+    else
+        pnpm install "${PNPM_INSTALL_FLAGS[@]}" --ignore-workspace --no-lockfile
+    fi
+}
+
+install_mcp_dependencies() {
     if [ "$PACKAGE_MANAGER" = pnpm ]; then
-        pnpm install --reporter=silent --config.confirmModulesPurge=false
+        pnpm install "${PNPM_INSTALL_FLAGS[@]}" --ignore-workspace
     else
         npm install "${NPM_INSTALL_FLAGS[@]}"
     fi
 }
 
-run_build_script() {
+run_mcp_build_script() {
     if [ "$PACKAGE_MANAGER" = pnpm ]; then
-        pnpm run --silent build
+        pnpm run --silent --ignore-workspace build
     else
         npm run build --silent
     fi
@@ -262,7 +278,7 @@ run_build_script() {
 # dependencies (#792) rather than relying on this install to hoist them.
 echo "[vibing.nvim] Installing root dependencies..."
 cd "$SCRIPT_DIR"
-install_dependencies
+install_root_dependencies
 
 # One-shot cleanup for checkouts that predate the mote removal. The integration is
 # gone (diffs come from a per-request git tree snapshot now), so these downloaded
@@ -273,10 +289,10 @@ rm -f bin/mote-darwin-arm64 bin/mote-darwin-x64 bin/mote-linux-arm64 bin/mote-li
 cd "$MCP_DIR"
 
 echo "[vibing.nvim] Installing MCP server dependencies..."
-install_dependencies
+install_mcp_dependencies
 
 echo "[vibing.nvim] Building TypeScript..."
-run_build_script
+run_mcp_build_script
 
 # Record the fingerprint run.mjs's self-build check compares against (same
 # algorithm, via bin/build-fingerprint.mjs), so run.mjs recognizes this build as

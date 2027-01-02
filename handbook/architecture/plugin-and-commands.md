@@ -463,7 +463,13 @@ passes a `--` through to the script, where `tsc` rejects it, so `--outDir` follo
 pnpm also gets `--ignore-workspace`, on the version probe too. The root `pnpm-workspace.yaml` has no
 `packages` field and the MCP server is not a member. Measured without the flag: pnpm 9 refuses every
 command, `--version` included, and pnpm 10.34.11 exits 0 without installing the server's
-dependencies, so the compile fails. pnpm 11 and 12 work either way.
+dependencies, so the compile fails. pnpm 11 and 12 work either way. `build.sh` passes the flag for
+the MCP server for the same reason.
+
+The root install in `build.sh` must not get that flag in general: it also drops the `overrides` in
+`pnpm-workspace.yaml`, and every pnpm from 9 to 12 then rewrote the root `pnpm-lock.yaml`. Only a
+pnpm that cannot read the workspace file at all (9) gets it, together with `--no-lockfile`. That
+install takes the root's dev dependencies from `package.json` ranges rather than the lockfile.
 
 #### What the install actually costs
 
