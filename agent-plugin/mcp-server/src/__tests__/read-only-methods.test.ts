@@ -69,6 +69,8 @@ const STATE_CHANGING_METHODS = [
   'load_buffer',
   'permission_prompt',
   'pile_set_group',
+  'project_plan',
+  'project_report',
   'send_message',
   'set_cursor_position',
   'set_qflist',

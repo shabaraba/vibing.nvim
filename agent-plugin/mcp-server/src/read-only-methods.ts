@@ -30,6 +30,7 @@ export const READ_ONLY_METHODS = new Set([
   'job_status',
   'job_wait',
   'pile_groups',
+  'project_status',
   'lsp_call_hierarchy_incoming',
   'lsp_call_hierarchy_outgoing',
   'lsp_definition',

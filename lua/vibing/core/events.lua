@@ -24,6 +24,8 @@ local Notify = require("vibing.core.utils.notify")
 ---A turn finished. `data.bufnr` is the chat buffer it finished in.
 M.RESPONSE_DONE = "VibingResponseDone"
 
+M.PROJECT_CHANGED = "VibingProjectChanged"
+
 ---Announce that a turn finished.
 ---
 ---Measured: a throwing callback is **reported** by Neovim and the chain stops there, but nothing
@@ -63,6 +65,26 @@ function M.on_response_done(group, name, fn)
       local ok, err = pcall(fn, bufnr)
       if not ok then
         Notify.error(string.format("%s failed on a finished turn: %s", name, tostring(err)))
+      end
+    end,
+  })
+end
+
+---@param name string The project whose saved state changed
+function M.emit_project_changed(name)
+  vim.api.nvim_exec_autocmds("User", { pattern = M.PROJECT_CHANGED, data = { name = name } })
+end
+
+---@param group integer The augroup the subscriber owns
+---@param fn fun(name: string)
+function M.on_project_changed(group, fn)
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = M.PROJECT_CHANGED,
+    callback = function(args)
+      local ok, err = pcall(fn, args.data.name)
+      if not ok then
+        Notify.error("a project change handler failed: " .. tostring(err))
       end
     end,
   })

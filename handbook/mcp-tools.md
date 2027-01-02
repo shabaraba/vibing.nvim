@@ -97,6 +97,9 @@ Prefix each with whichever form matches how the server was registered (see above
 - **Annotations**: `nvim_annotate`, `nvim_clear_annotations`
 - **Chat**: `nvim_chat_send_message`, `nvim_chat_create`, `nvim_chat_answer_approval`,
   `nvim_chat_list`, `nvim_chat_conflicts`
+- **Projects**: `nvim_project_plan` (the coordinator adds or cancels tasks; workers are started by
+  the harness, not by the call), `nvim_project_status` (read) and `nvim_project_report` (a worker
+  settles its own task). `handbook/architecture/projects.md`
 - **Queued prompts**: `nvim_ask_question` (a multiple-choice question) and
   `nvim_request_approval` (a confirmation the model asks for before work it is about to do).
   **Neither call waits**: each queues an entry on the calling turn and returns, and the chat draws

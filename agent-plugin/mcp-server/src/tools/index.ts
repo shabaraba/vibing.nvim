@@ -14,6 +14,7 @@ import { sessionTools } from './sessions.js';
 import { permissionTools } from './permission.js';
 import { promptTools } from './prompts.js';
 import { pileTools } from './pile.js';
+import { projectTools } from './project.js';
 
 export const allTools = [
   ...bufferTools,
@@ -32,4 +33,5 @@ export const allTools = [
   ...permissionTools,
   ...promptTools,
   ...pileTools,
+  ...projectTools,
 ];

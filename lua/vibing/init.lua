@@ -161,6 +161,12 @@ function M.setup(opts)
     end)
   end)
 
+  vim.schedule(function()
+    pcall(function()
+      require("vibing.application.project.supervisor").setup()
+    end)
+  end)
+
   -- 予約送信の完了待ち受け。予約が無ければ1ターンにつき空振り1回
   vim.schedule(function()
     pcall(function()
@@ -512,6 +518,25 @@ function M._register_commands()
     complete = "file",
     desc = "Show the orchestration tree this chat belongs to, with each chat's status",
   })
+
+  local function complete_projects(arg_lead)
+    return vim.tbl_filter(function(name)
+      return vim.startswith(name, arg_lead)
+    end, require("vibing.infrastructure.storage.project_store").names())
+  end
+
+  for command, definition in pairs({
+    VibingProject = {
+      handler = "handle_open",
+      desc = "Open a project's coordinator chat and overview, creating it if new",
+    },
+    VibingProjectPause = { handler = "handle_pause", desc = "Stop a project from starting further tasks" },
+    VibingProjectResume = { handler = "handle_resume", desc = "Let a paused project start tasks again" },
+  }) do
+    vim.api.nvim_create_user_command(command, function(opts)
+      require("vibing.presentation.project.controller")[definition.handler](opts.args)
+    end, { nargs = "?", complete = complete_projects, desc = definition.desc })
+  end
 
   vim.api.nvim_create_user_command("VibingCancelTree", function(opts)
     require("vibing.presentation.chat.orchestration_controller").handle_cancel_tree(opts.args)
