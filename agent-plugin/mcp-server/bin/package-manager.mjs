@@ -40,9 +40,12 @@ const NPM = {
   buildArgs: (outDir) => ['run', 'build', '--silent', '--', '--outDir', outDir],
 };
 
-/** @param {PackageManager} manager */
-function isRunnable({ command, probeArgs }) {
-  return spawnSync(command, probeArgs, { stdio: 'ignore' }).status === 0;
+/**
+ * @param {PackageManager} manager
+ * @param {string} mcpDir
+ */
+function isRunnable({ command, probeArgs }, mcpDir) {
+  return spawnSync(command, probeArgs, { cwd: mcpDir, stdio: 'ignore' }).status === 0;
 }
 
 /** @param {string} mcpDir */
@@ -55,7 +58,7 @@ function wasInstalledByPnpm(mcpDir) {
  * @returns {PackageManager}
  */
 export function choosePackageManager(mcpDir) {
-  if (isRunnable(PNPM)) return PNPM;
+  if (isRunnable(PNPM, mcpDir)) return PNPM;
   if (wasInstalledByPnpm(mcpDir)) {
     throw new Error('node_modules was installed by pnpm, but pnpm could not be run');
   }
