@@ -410,7 +410,7 @@ Not the CLI's stdout, not its stderr — and buffered even there, appearing only
 launcher is not a channel to anyone. vibing.nvim's own RPC server is: `VIBING_NVIM_RPC_PORT` is
 already in the launcher's environment, and `bin/notify-nvim.mjs` writes one `notify` request to it.
 Delivery goes through a **detached child**, because the launcher's own event loop is about to be
-blocked inside `spawnSync('npm', …)` for exactly as long as the thing being reported.
+blocked inside `spawnSync` of the install for exactly as long as the thing being reported.
 
 #### Completeness decides whether to build first, not staleness
 
@@ -441,18 +441,31 @@ neither is optional:
   no longer answers `kill(pid, 0)` is reclaimed once; obeying it forever would strand the stale
   server with nothing to explain it.
 
-The background rebuild also waits ~5s before starting, because `npm ci` opens by deleting
+The background rebuild also waits ~5s before starting, because the install rewrites
 `node_modules` and the server it is rebuilding for was spawned out of that tree moments earlier.
 Node resolves an ES module graph eagerly and the server imports nothing dynamically, so the
-directory stops mattering once it is loaded — but that load and npm's own startup are the same
-order of magnitude. Nothing waits on a detached rebuild, so the margin is free.
+directory stops mattering once it is loaded — but that load and the package manager's own startup
+are the same order of magnitude. Nothing waits on a detached rebuild, so the margin is free.
 `VIBING_MCP_REBUILD_GRACE_MS` exists so the launcher tests do not sit through it.
+
+#### Which package manager the self-build runs
+
+`bin/package-manager.mjs` picks pnpm when it runs, and npm otherwise, like `build.sh`. The lockfile
+is pnpm's, and npm crashes on a `node_modules` that pnpm laid out: measured with npm 11.20.0,
+`npm install` exited 1 with `Cannot read properties of null (reading 'matches')` inside arborist, so
+every self-build of a checkout set up with pnpm failed. When `node_modules/.pnpm` exists and pnpm is
+not on PATH, the build therefore stops with that reason instead of starting npm.
+
+Two differences between the commands are deliberate. pnpm gets `--frozen-lockfile`, because
+`pnpm-lock.yaml` is part of the fingerprint and a self-build must not edit the checkout. And pnpm
+passes a `--` through to the script, where `tsc` rejects it, so `--outDir` follows `build` directly.
 
 #### What the install actually costs
 
 The compile is not the cost and never was — `typescript@7` is the native compiler, and
 `npm run build` is 0.19s. The whole budget goes to `npm ci`, and **what it costs is not a
-constant**. Measured on macOS with node 22, against the tree as of TypeScript 7:
+constant**. Measured with npm, before the self-build preferred pnpm, on macOS with node 22,
+against the tree as of TypeScript 7:
 
 | `npm ci --silent` under                      | Wall time | CPU   |
 | -------------------------------------------- | --------- | ----- |
@@ -466,7 +479,7 @@ revalidation, none of which say anything about whether the install worked. The 3
 each other within that slow window (`--prefer-offline` alone 5.0s, `--no-audit --no-fund` alone
 1.3s) and again later, when plain `npm ci` had become as fast as the flagged form.
 
-So `OFFLINE_FIRST_FLAGS` does not remove a fixed 31s. What it removes is **the dependency on
+So the offline-first flags do not remove a fixed 31s. What they remove is **the dependency on
 registry latency inside a deadline that cannot absorb it**. The flags stay even though the usual
 path no longer runs under the deadline, because the one path that still does — a tree with nothing
 runnable in `dist/` — needs every second.
@@ -480,6 +493,6 @@ ends: it is under no deadline, so it finishes, and the session it started in kee
 throughout. `./build.sh` remains the way to do it deliberately — the same install with no deadline,
 stamping the fingerprint through `bin/write-fingerprint.mjs`. Run it after a dependency bump.
 
-`tests/mcp-server-launcher.test.mjs` runs the real launcher against a fake `npm` first on PATH, so
+`tests/mcp-server-launcher.test.mjs` runs the real launcher against fake package managers, so
 it asserts on what the launcher did — the argv it passed, which build it launched, how long it
 took to get there, and what it sent to a stand-in RPC server — rather than on the text of the file.

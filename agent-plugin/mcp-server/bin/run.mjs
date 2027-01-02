@@ -16,7 +16,7 @@
  * `mcp__plugin_vibing-nvim_vibing-nvim__*` is absent from the model's tool list for the whole
  * session, while the skills and the `nvim-navigator` agent -- same `--plugin-dir`, no process
  * needed -- load normally. Nothing logs anywhere the user looks (measured; see notify-nvim.mjs),
- * so the model concludes the tools do not exist. A cold `npm ci` takes minutes, which no flag
+ * so the model concludes the tools do not exist. A cold install takes minutes, which no flag
  * fixes, and the old in-place build never recovered from being killed: it deleted the fingerprint
  * up front, so the next turn started over from the same place and was killed again (#690).
  *
@@ -30,8 +30,8 @@
  * - `dist/` holds no finished build -> there is nothing to launch, so build now and hope it fits.
  *   Say so first, over RPC, because this is the case that can still end with no tools.
  *
- * This runs `npm install`/`npm run build` against whatever is checked out at CLAUDE_PLUGIN_ROOT -- only
- * add this plugin's marketplace from a source you trust (see the "Trust note" in
+ * This runs the package's install and `build` script (with pnpm, or npm where there is no pnpm)
+ * against whatever is checked out at CLAUDE_PLUGIN_ROOT -- only add this plugin's marketplace from a source you trust (see the "Trust note" in
  * mcp-server/README.md).
  */
 import { spawn } from 'node:child_process';
@@ -48,7 +48,7 @@ const rebuildScript = join(mcpDir, 'bin', 'rebuild.mjs');
 /**
  * How long the blocking build may wait for a rebuild already in flight.
  *
- * Reached only with nothing to launch, where the alternative to waiting is two `npm ci` runs
+ * Reached only with nothing to launch, where the alternative to waiting is two installs
  * writing the same `node_modules`. Kept well inside the 30s deadline: the other process finishing
  * hands us a `dist/` for free, and if it does not, spending the remainder on our own build is
  * still better than exiting with none.

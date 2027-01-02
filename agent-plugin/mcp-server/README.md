@@ -67,7 +67,7 @@ Copilot MCP server when `copilot` is on `PATH`. By hand:
 `tsconfig.json`, and everything under `src/` into a fingerprint stored at
 `dist/.build-fingerprint`, and compares it on every launch. To force a rebuild manually, delete
 `dist/.build-fingerprint` (or the whole `dist/` directory) and relaunch, or just run
-`npm install && npm run build` directly in this directory.
+`pnpm install && pnpm run build` directly in this directory.
 
 What it does about a mismatch depends on whether there is anything runnable to fall back on, and
 that distinction is the whole point. Claude Code allows a plugin's MCP server 30 seconds to start;
@@ -83,8 +83,11 @@ the user looks, while the plugin's skills load normally.
   `stderr` does not reach the user (it is captured into Claude Code's own MCP log, and only when
   the connection times out).
 
-The install runs with `--prefer-offline --no-audit --no-fund` throughout: npm's registry
-round-trips are not a fixed cost — the same `npm ci` on the same warm cache was measured at 31.1s
+The self-build uses pnpm, and falls back to npm on a machine without it. npm crashes on a
+`node_modules` that pnpm installed, so in that case the build stops and asks for pnpm instead.
+
+The install avoids registry round-trips (`--prefer-offline`, and `--no-audit --no-fund` on npm), which
+are not a fixed cost — the same `npm ci` on the same warm cache was measured at 31.1s
 once and ~1.5s hours later. A **cold** cache still takes minutes and no flag helps; the background
 rebuild is what absorbs that now. Run `./build.sh` after a dependency bump to do it deliberately —
 the same install under no deadline, stamping the fingerprint so the next launch skips the build.
@@ -104,8 +107,8 @@ From the repository root (one level above this plugin root, where `build.sh` liv
 
 ```bash
 cd agent-plugin/mcp-server
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 **Option 3: From Neovim**
