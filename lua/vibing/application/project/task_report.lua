@@ -3,15 +3,19 @@ local Notify = require("vibing.core.utils.notify")
 local Schedule = require("vibing.domain.project.schedule")
 local Store = require("vibing.infrastructure.storage.project_store")
 local TaskPlan = require("vibing.domain.project.task_plan")
+local Workers = require("vibing.application.project.workers")
 
 local M = {}
+
+---@type table<number, boolean>
+local reported = {}
 
 M.REPORTABLE = { done = true, failed = true, blocked = true }
 
 ---@param project Vibing.Project
 ---@param text string
 ---@param wake boolean
-function M.tell_coordinator(project, text, wake)
+local function tell_coordinator(project, text, wake)
   local ok, err = pcall(function()
     local bufnr = ChatLocator.open(project.coordinator)
     local queued, queue_err = require("vibing.application.chat.message_queue").enqueue_notice(bufnr, text, not wake)
@@ -83,14 +87,14 @@ function M.settle(name, task_id, status, summary)
   end)
 
   local needs_coordinator = status ~= "done" or not Schedule.will_progress_alone(project.tasks)
-  M.tell_coordinator(project, notice(project, settled, needs_coordinator), needs_coordinator)
+  tell_coordinator(project, notice(project, settled, needs_coordinator), needs_coordinator)
   return project
 end
 
----@param name string
+---@param project Vibing.Project
 ---@param worker_bufnr number
-function M.retire_watchdog(name, worker_bufnr)
-  local coordinator = ChatLocator.resolve_all({ Store.load(name).coordinator })[1].bufnr
+local function retire_watchdog(project, worker_bufnr)
+  local coordinator = ChatLocator.resolve_all({ project.coordinator })[1].bufnr
   if coordinator then
     require("vibing.application.chat.completion_notifier").on_sent(worker_bufnr, coordinator, "Report")
   end
@@ -98,28 +102,67 @@ end
 
 ---@param name string
 ---@param task_id string
----@param already_known boolean
-function M.mark_stalled(name, task_id, already_known)
-  local stalled
-  local project = Store.update(name, function(project)
-    stalled = TaskPlan.by_id(project.tasks)[task_id]
-    stalled.stalled = true
+---@param bufnr number
+---@param status "done"|"failed"|"blocked"
+---@param summary string
+function M.receive(name, task_id, bufnr, status, summary)
+  local project = M.settle(name, task_id, status, summary)
+  reported[bufnr] = true
+  retire_watchdog(project, bufnr)
+end
+
+---@param bufnr number
+---@return boolean
+function M.take_reported(bufnr)
+  local was_reported = reported[bufnr] == true
+  reported[bufnr] = nil
+  return was_reported
+end
+
+---@param name string
+---@param tasks Vibing.Project.Task[]
+function M.mark_stalled(name, tasks)
+  Store.update(name, function(project)
+    local index = TaskPlan.by_id(project.tasks)
+    for _, task in ipairs(tasks) do
+      index[task.id].stalled = true
+    end
   end)
-  if already_known then
+end
+
+---@param name string
+function M.clear_resumed(name)
+  local tasks = Store.load(name).tasks
+  local working = Workers.working(tasks)
+  local function has_resumed(task)
+    return task.stalled and working[task.id]
+  end
+  if not vim.iter(tasks):any(has_resumed) then
     return
   end
-  M.tell_coordinator(
-    project,
-    string.format(
-      "Project `%s`: the worker of task `%s` (%s) stopped without calling nvim_project_report. Read the end of %s "
-        .. "and either send it back to work or, if it is waiting for background work of its own, leave it.",
-      name,
-      task_id,
-      stalled.title,
-      stalled.chat or "its chat"
-    ),
-    true
-  )
+  Store.update(name, function(project)
+    for _, task in ipairs(vim.tbl_filter(has_resumed, project.tasks)) do
+      task.stalled = nil
+    end
+  end)
+end
+
+---@param project Vibing.Project
+---@param tasks Vibing.Project.Task[]
+function M.tell_stalled(project, tasks)
+  local lines = {
+    string.format("Project `%s`: these workers stopped without calling nvim_project_report.", project.name),
+    "",
+  }
+  for _, task in ipairs(tasks) do
+    table.insert(lines, string.format("- `%s` (%s, %s): %s", task.id, task.title, task.status, task.chat))
+  end
+  vim.list_extend(lines, {
+    "",
+    "Read the end of each chat and send the worker back to work, or leave it if it waits for the user or for "
+      .. "background work of its own.",
+  })
+  tell_coordinator(project, table.concat(lines, "\n"), true)
 end
 
 return M

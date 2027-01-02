@@ -1,17 +1,38 @@
 local Brief = require("vibing.application.project.brief")
+local CancelTree = require("vibing.application.chat.use_cases.cancel_tree")
 local ChatLocator = require("vibing.application.chat.chat_locator")
 local Dispatcher = require("vibing.application.project.dispatcher")
+local Git = require("vibing.core.utils.git")
+local GitSnapshot = require("vibing.core.utils.git_snapshot")
+local ProjectRoot = require("vibing.application.project.project_root")
 local Schedule = require("vibing.domain.project.schedule")
 local Store = require("vibing.infrastructure.storage.project_store")
+local Supervisor = require("vibing.application.project.supervisor")
 local TaskPlan = require("vibing.domain.project.task_plan")
 
 local M = {}
 
+---@param tasks Vibing.Project.Task[]
+local function stop_workers(tasks)
+  local chats = vim.tbl_map(function(task)
+    return task.chat or ""
+  end, tasks)
+  CancelTree.cancel_all(vim.tbl_filter(function(entry)
+    return entry.bufnr ~= nil
+  end, ChatLocator.resolve_all(chats)))
+end
+
+---@param repo string
+---@return string
+local function repository_of(repo)
+  local dir = Git.resolve_working_dir(repo, Store.root())
+  return dir and vim.fn.isdirectory(dir) == 1 and GitSnapshot.worktree_root(dir) or repo
+end
+
 ---@param name string
 ---@param coordinator string
----@return Vibing.Project
 function M.set_coordinator(name, coordinator)
-  return Store.update(name, function(project)
+  Store.update(name, function(project)
     project.coordinator = coordinator
   end)
 end
@@ -19,44 +40,29 @@ end
 ---@param name string
 ---@param additions table[]
 ---@param cancellations string[]
----@return Vibing.Project
 function M.plan(name, additions, cancellations)
   local cancelled
-  local project = Store.update(name, function(project)
+  Store.update(name, function(project)
     cancelled = Schedule.cancel(project.tasks, cancellations)
-    project.tasks = TaskPlan.extend(project.tasks, additions)
+    project.tasks = TaskPlan.extend(project.tasks, additions, repository_of)
   end)
   vim.schedule(function()
-    M.stop_workers(cancelled)
-    Dispatcher.dispatch(name)
+    ProjectRoot.run(name, function()
+      stop_workers(cancelled)
+      Dispatcher.dispatch(name)
+    end)
   end)
-  return project
-end
-
----@param tasks Vibing.Project.Task[]
-function M.stop_workers(tasks)
-  for _, task in ipairs(tasks) do
-    local bufnr = task.chat and ChatLocator.resolve_all({ task.chat })[1].bufnr
-    local chat_buf = bufnr and require("vibing.presentation.chat.view").get_chat_buffer(bufnr)
-    if chat_buf then
-      require("vibing.application.chat.completion_notifier").forget(bufnr)
-      chat_buf:cancel_turn()
-    end
-  end
 end
 
 ---@param name string
 ---@param state "active"|"paused"
----@return Vibing.Project
 function M.set_state(name, state)
-  local project = Store.update(name, function(project)
+  Store.update(name, function(project)
     project.state = state
   end)
   if state == "active" then
-    Dispatcher.requeue_interrupted_starts(name)
-    Dispatcher.dispatch(name)
+    Supervisor.resume(name)
   end
-  return project
 end
 
 ---@param name string

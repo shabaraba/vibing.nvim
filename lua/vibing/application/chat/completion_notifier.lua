@@ -370,6 +370,14 @@ function M.on_sent(from_bufnr, to_bufnr, kind)
   MessageQueue.drop_notification(to_bufnr, from_bufnr)
 end
 
+---@param bufnr number
+---@param from_bufnr number
+---@return boolean
+function M.will_notify(bufnr, from_bufnr)
+  local subscribed = edges[bufnr] ~= nil and edges[bufnr][from_bufnr] == true
+  return subscribed and (settings().enabled or stop_reason_of(bufnr) ~= nil)
+end
+
 ---発火判定の本体。分岐は `M.on_response_done` に書いてある
 ---@param bufnr number
 local function process_done(bufnr)

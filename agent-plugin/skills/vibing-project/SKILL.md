@@ -28,7 +28,8 @@ allows two different outcomes; a split itself needs no approval.
 - **Same files, same `workspace`.** Tasks sharing a workspace run one at a time in one worktree and
   see each other's uncommitted changes. Tasks in different workspaces run in parallel.
 - **`depends_on` only for a real dependency.** Within one repository a dependent task must share the
-  workspace of the task it builds on, or name a `base` revision containing those changes.
+  workspace of the task it builds on, or name a `base` revision containing those changes. `base`
+  applies when the workspace is created, so give it with a new workspace.
 - **Several repositories** in one tree (a virtual monorepo): set `repo` per task. A dependency across
   repositories is fine; the earlier task's summary is passed to the later worker.
 - **`read_only: true`** for research that changes nothing.
@@ -48,7 +49,7 @@ A notice names the task and its status.
 - **failed** - read the end of its chat, then send it back with what was missing, or cancel it and
   plan a replacement under a new id.
 - **stopped without reporting** - read the end of its chat and send it back to work, or leave it if it
-  waits for its own background work.
+  waits for the user or for its own background work.
 - **nothing is left to start** - check the results against the goal in the worktrees, not only in the
   summaries. Plan what is missing; otherwise tell the user what changed, where, and what they need to
   decide (commit, merge, open questions).

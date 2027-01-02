@@ -75,6 +75,12 @@ describe("TaskPlan.extend", function()
     rejects("cannot span", { task("a", { workspace = "w" }), task("b", { workspace = "w", repo = "repos/web" }) })
     rejects("read_only", { task("a", { read_only = true, workspace = "w" }) })
     rejects("git revision", { task("a", { base = "--force" }) })
+    rejects("read_only", { task("a", { read_only = true, base = "main" }) })
+  end)
+
+  it("gives workspaces that differ only in case one name", function()
+    local tasks = TaskPlan.extend({}, { task("API"), task("api") })
+    assert.same({ "api", "api" }, { tasks[1].workspace, tasks[2].workspace })
   end)
 end)
 

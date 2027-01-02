@@ -153,17 +153,17 @@ function M.setup(opts)
     end)
   end)
 
+  vim.schedule(function()
+    pcall(function()
+      require("vibing.application.project.supervisor").setup()
+    end)
+  end)
+
   -- チャット間の完了通知のautocmdを張る（設定に関わらず張る理由は completion_notifier.setup()
   -- のコメント参照）。最初のリクエストまで何も発火しないので、起動パスから外す
   vim.schedule(function()
     pcall(function()
       require("vibing.application.chat.completion_notifier").setup()
-    end)
-  end)
-
-  vim.schedule(function()
-    pcall(function()
-      require("vibing.application.project.supervisor").setup()
     end)
   end)
 
@@ -519,11 +519,9 @@ function M._register_commands()
     desc = "Show the orchestration tree this chat belongs to, with each chat's status",
   })
 
-  local function complete_projects(arg_lead)
-    return vim.tbl_filter(function(name)
-      return vim.startswith(name, arg_lead)
-    end, require("vibing.infrastructure.storage.project_store").names())
-  end
+  local complete_projects = complete_from(function()
+    return require("vibing.infrastructure.storage.project_store").names()
+  end)
 
   for command, definition in pairs({
     VibingProject = {

@@ -31,17 +31,22 @@ end
 
 ---@param tasks Vibing.Project.Task[]
 ---@param max_parallel number
+---@param working table<string, boolean>? tasks whose chat is in the middle of a turn
 ---@return Vibing.Project.Task[]
-function M.startable(tasks, max_parallel)
+function M.startable(tasks, max_parallel, working)
+  working = working or {}
   local index = TaskPlan.by_id(tasks)
   local held = {}
+  local free = max_parallel
   for _, task in ipairs(tasks) do
-    if task.workspace and HOLDS_WORKSPACE[task.status] then
+    if task.status == "running" or working[task.id] then
+      free = free - 1
+    end
+    if task.workspace and (HOLDS_WORKSPACE[task.status] or working[task.id]) then
       held[task.workspace] = true
     end
   end
 
-  local free = max_parallel - M.count(tasks, "running")
   local selected = {}
   for _, task in ipairs(tasks) do
     if #selected >= free then
@@ -90,7 +95,7 @@ function M.cancel(tasks, ids)
   local cancelled = {}
   for _, task in ipairs(tasks) do
     if doomed[task.id] and task.status ~= "done" and task.status ~= "cancelled" then
-      table.insert(cancelled, vim.deepcopy(task))
+      table.insert(cancelled, task)
       task.status = "cancelled"
       task.stalled = nil
     end

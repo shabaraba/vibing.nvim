@@ -1,7 +1,9 @@
-local Dispatcher = require("vibing.application.project.dispatcher")
+local ChatLocator = require("vibing.application.chat.chat_locator")
 local Git = require("vibing.core.utils.git")
+local ProjectRoot = require("vibing.application.project.project_root")
 local Service = require("vibing.application.project.service")
 local Store = require("vibing.infrastructure.storage.project_store")
+local Supervisor = require("vibing.application.project.supervisor")
 local notify = require("vibing.core.utils.notify")
 
 local M = {}
@@ -18,20 +20,8 @@ local function opening_message(project)
   return lines
 end
 
----@param project Vibing.Project
-local function create_coordinator(project)
-  local session = require("vibing.application.chat.use_case").create_new()
-  local chat_buf = require("vibing.presentation.chat.view").render(session)
-  chat_buf:update_frontmatter("project", project.name)
-  vim.api.nvim_buf_set_lines(chat_buf.buf, -1, -1, false, opening_message(project))
-  require("vibing.presentation.chat.modules.file_manager").save_buffer(chat_buf.buf)
-  Service.set_coordinator(project.name, Git.to_display_path(vim.api.nvim_buf_get_name(chat_buf.buf)))
-  vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(chat_buf.buf), 0 })
-end
-
----@param project Vibing.Project
-local function show_coordinator(project)
-  local bufnr = require("vibing.application.chat.chat_locator").open(project.coordinator)
+---@param bufnr number
+local function show_chat(bufnr)
   local win = vim.fn.bufwinid(bufnr)
   if win ~= -1 then
     vim.api.nvim_set_current_win(win)
@@ -40,16 +30,34 @@ local function show_coordinator(project)
   end
 end
 
+---@param project Vibing.Project
+local function create_coordinator(project)
+  local session = require("vibing.application.chat.use_case").create_new()
+  local chat_buf = require("vibing.presentation.chat.view").render(session)
+  chat_buf:update_frontmatter("project", project.name)
+  vim.api.nvim_buf_set_lines(chat_buf.buf, -1, -1, false, opening_message(project))
+  require("vibing.presentation.chat.modules.file_manager").save_buffer(chat_buf.buf)
+  Service.set_coordinator(project.name, Git.to_display_path(vim.api.nvim_buf_get_name(chat_buf.buf)))
+  show_chat(chat_buf.buf)
+  vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(chat_buf.buf), 0 })
+end
+
+---@param project Vibing.Project
+---@return boolean
+local function has_coordinator_chat(project)
+  local entry = ChatLocator.resolve_all({ project.coordinator })[1]
+  return entry ~= nil and vim.fn.filereadable(entry.abs) == 1
+end
+
 ---@param name string
 local function open(name)
   local project = Store.load(name)
-  if project.coordinator then
-    show_coordinator(project)
+  if has_coordinator_chat(project) then
+    show_chat(ChatLocator.open(project.coordinator))
   else
     create_coordinator(project)
   end
-  Dispatcher.requeue_interrupted_starts(name)
-  Dispatcher.dispatch(name)
+  Supervisor.resume(name)
   require("vibing.presentation.project.overview").show(name)
 end
 
@@ -68,7 +76,12 @@ end
 ---@param act fun(name: string)
 local function with_project(args, act)
   local function guarded(name)
-    local ok, err = pcall(act, name)
+    local ok, err = pcall(function()
+      ProjectRoot.enter(name)
+      ProjectRoot.run(name, function()
+        act(name)
+      end)
+    end)
     if not ok then
       notify.error(tostring(err), "Project")
     end

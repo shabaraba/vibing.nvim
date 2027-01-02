@@ -1,4 +1,5 @@
 local Bufnr = require("vibing.infrastructure.rpc.handlers.bufnr")
+local ProjectRoot = require("vibing.application.project.project_root")
 local Service = require("vibing.application.project.service")
 local Supervisor = require("vibing.application.project.supervisor")
 local TaskReport = require("vibing.application.project.task_report")
@@ -33,12 +34,17 @@ function M.project_plan(params)
   if task_id then
     error("Only the project's coordinator chat can plan tasks; report what is missing with nvim_project_report")
   end
-  Service.plan(name, list(params.tasks), list(params.cancel))
-  return Service.status(name)
+  return ProjectRoot.run(name, function()
+    Service.plan(name, list(params.tasks), list(params.cancel))
+    return Service.status(name)
+  end)
 end
 
 function M.project_status(params)
-  return Service.status((caller(params or {})))
+  local name = caller(params or {})
+  return ProjectRoot.run(name, function()
+    return Service.status(name)
+  end)
 end
 
 function M.project_report(params)
@@ -53,8 +59,9 @@ function M.project_report(params)
   if type(params.summary) ~= "string" or vim.trim(params.summary) == "" then
     error("summary must be a non-empty string")
   end
-  TaskReport.settle(name, task_id, params.status, params.summary)
-  TaskReport.retire_watchdog(name, bufnr)
+  ProjectRoot.run(name, function()
+    TaskReport.receive(name, task_id, bufnr, params.status, params.summary)
+  end)
   return { project = name, task = task_id, status = params.status }
 end
 

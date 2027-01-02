@@ -69,6 +69,9 @@ function M.normalize(input)
   end
 
   local base = optional_line(input.base, label .. " base")
+  if read_only and base then
+    error(label .. " cannot be read_only and name a base; it reads the tree as it is", 0)
+  end
   if base and base:sub(1, 1) == "-" then
     error(label .. " base must name a git revision", 0)
   end
@@ -80,7 +83,7 @@ function M.normalize(input)
     depends_on = {},
     repo = optional_line(input.repo, label .. " repo") or ".",
     read_only = read_only,
-    workspace = not read_only and M.require_slug(workspace or id, label .. " workspace") or nil,
+    workspace = not read_only and M.require_slug(workspace or id, label .. " workspace"):lower() or nil,
     base = base,
     status = "pending",
   }

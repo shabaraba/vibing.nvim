@@ -7,9 +7,7 @@ describe("project overview lines", function()
       task.depends_on = task.depends_on or {}
     end
     local project = { name = "auth", goal = "First\nsecond", state = "active", tasks = tasks }
-    return OverviewLines.render(project, function(chat)
-      return (statuses or {})[chat]
-    end)
+    return OverviewLines.render(project, statuses or {})
   end
 
   local function group_of(lines, id)

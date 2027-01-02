@@ -1,6 +1,6 @@
 local Events = require("vibing.core.events")
 local Fs = require("vibing.core.utils.fs")
-local Git = require("vibing.core.utils.git")
+local GitSnapshot = require("vibing.core.utils.git_snapshot")
 local TaskInput = require("vibing.domain.project.task_input")
 
 ---@class Vibing.Project
@@ -14,7 +14,7 @@ local M = {}
 
 ---@return string
 function M.root()
-  return Git.get_root() or vim.fn.getcwd()
+  return GitSnapshot.worktree_root() or vim.fn.getcwd()
 end
 
 ---@return string

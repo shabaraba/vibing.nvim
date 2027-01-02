@@ -56,9 +56,10 @@ end
 
 ---@param task Vibing.Project.Task
 ---@param dependency Vibing.Project.Task
-local function reject_invisible_dependency(task, dependency)
+---@param repository_of fun(repo: string): string
+local function reject_invisible_dependency(task, dependency, repository_of)
   local sees_changes = dependency.read_only
-    or task.repo ~= dependency.repo
+    or repository_of(task.repo) ~= repository_of(dependency.repo)
     or task.workspace == dependency.workspace
     or task.base ~= nil
   if not sees_changes then
@@ -76,12 +77,13 @@ local function reject_invisible_dependency(task, dependency)
 end
 
 ---@param tasks Vibing.Project.Task[]
-local function reject_shared_workspace_across_repos(tasks)
+---@param repository_of fun(repo: string): string
+local function reject_shared_workspace_across_repos(tasks, repository_of)
   local repo_of = {}
   for _, task in ipairs(tasks) do
     if task.workspace then
       local known = repo_of[task.workspace]
-      if known and known ~= task.repo then
+      if known and repository_of(known) ~= repository_of(task.repo) then
         error(
           string.format("Workspace '%s' cannot span two repositories (%s, %s)", task.workspace, known, task.repo),
           0
@@ -94,8 +96,12 @@ end
 
 ---@param existing Vibing.Project.Task[]
 ---@param additions table[]
+---@param repository_of (fun(repo: string): string)? which git repository a path belongs to
 ---@return Vibing.Project.Task[]
-function M.extend(existing, additions)
+function M.extend(existing, additions, repository_of)
+  repository_of = repository_of or function(repo)
+    return repo
+  end
   local tasks = vim.deepcopy(existing)
   local index = M.by_id(tasks)
   for _, input in ipairs(additions) do
@@ -117,11 +123,11 @@ function M.extend(existing, additions)
       if not index[id] then
         error(string.format("Task '%s' depends on unknown task '%s'", task.id, id), 0)
       end
-      reject_invisible_dependency(task, index[id])
+      reject_invisible_dependency(task, index[id], repository_of)
     end
   end
   reject_cycles(tasks, index)
-  reject_shared_workspace_across_repos(tasks)
+  reject_shared_workspace_across_repos(tasks, repository_of)
   return tasks
 end
 

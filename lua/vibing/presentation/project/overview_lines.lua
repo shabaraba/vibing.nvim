@@ -46,13 +46,13 @@ local function classify(task, chat_status)
 end
 
 ---@param project Vibing.Project
----@param status_of fun(chat: string): string?
+---@param statuses table<string, string>
 ---@return string[] lines
 ---@return table<number, string> chat_at_line
-function M.render(project, status_of)
+function M.render(project, statuses)
   local grouped = {}
   for _, task in ipairs(project.tasks) do
-    local group, detail = classify(task, task.chat and status_of(task.chat) or nil)
+    local group, detail = classify(task, task.chat and statuses[task.chat])
     grouped[group] = grouped[group] or {}
     table.insert(grouped[group], { task = task, detail = detail })
   end
