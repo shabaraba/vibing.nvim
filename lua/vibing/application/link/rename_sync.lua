@@ -45,8 +45,11 @@ function M.apply(old_path, new_path, save_dir, daily_dir)
   -- チャット間リンクはベースディレクトリが同じなので、1回の呼び出しにまとめられる
   local chat_result = SyncManager.sync_links(old_path, new_path, chat_link_scanners(), save_dir)
 
-  local updated = daily_result.updated + chat_result.updated
-  local failed = daily_result.failed + chat_result.failed
+  local ProjectScanner = require("vibing.infrastructure.link.project_scanner")
+  local project_result = SyncManager.sync_links(old_path, new_path, { ProjectScanner.new() }, save_dir)
+
+  local updated = daily_result.updated + chat_result.updated + project_result.updated
+  local failed = daily_result.failed + chat_result.failed + project_result.failed
 
   if updated > 0 then
     notify.info(string.format("Updated %d linked file(s)", updated), "Link Sync")

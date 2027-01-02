@@ -158,6 +158,7 @@ M.defaults = {
       worker_defaults = {},
       notifications = { enabled = false, max_round_trips = 8, max_wakes = 50 },
     },
+    projects = { max_parallel = 3 },
   },
   integrations = {
     nvim = { enabled = true, port = 9876 },
@@ -276,6 +277,7 @@ schema.ui.gradient.waiting_color = color
 schema.automation.limits.resume.max_retries = number(0, true)
 schema.automation.stall.timeout_sec = number(0)
 schema.automation.limits.queue.max_retries = number(0, true)
+schema.automation.projects.max_parallel = number(1, true)
 schema.permissions.approval_wait_sec = number(0)
 for _, key in ipairs({ "warn_tokens", "cache_ttl_sec" }) do
   schema.chat.context[key] = number(0)

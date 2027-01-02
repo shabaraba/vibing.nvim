@@ -64,6 +64,20 @@ local function generate_filename(source_path, save_dir, suffix)
   return filename
 end
 
+---@param project_name string?
+---@param from_path string
+---@param to_path string
+local function take_over_project_role(project_name, from_path, to_path)
+  if not project_name then
+    return
+  end
+  require("vibing.application.project.project_root").run(project_name, function()
+    require("vibing.application.link.sync_manager").sync_links(from_path, to_path, {
+      require("vibing.infrastructure.link.project_scanner").new(),
+    }, "")
+  end)
+end
+
 ---引き継ぎ先のチャットファイルを書き、そのセッションを返す（同期）。
 ---@param chat_buffer Vibing.ChatBuffer 引き継ぎ元
 ---@param opts {body: string, suffix: string}
@@ -82,6 +96,8 @@ function M.create(chat_buffer, opts)
   local config = require("vibing").get_config()
   local frontmatter = InheritedFrontmatter.from_source(source_frontmatter, config)
   frontmatter.session_id = "~"
+  frontmatter.project = source_frontmatter.project
+  frontmatter.project_task = source_frontmatter.project_task
   frontmatter.continued_from = Git.to_display_path(chat_buffer.file_path)
 
   local save_dir = FileManager.get_save_directory(config.chat)
@@ -92,6 +108,8 @@ function M.create(chat_buffer, opts)
   if vim.fn.writefile(vim.split(content, "\n", { plain = true }), file_path) ~= 0 then
     return nil, "Failed to write the continuation file: " .. file_path
   end
+
+  take_over_project_role(frontmatter.project, chat_buffer.file_path, file_path)
 
   local session = ChatSession:new({
     frontmatter = frontmatter,

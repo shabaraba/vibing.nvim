@@ -153,6 +153,12 @@ function M.setup(opts)
     end)
   end)
 
+  vim.schedule(function()
+    pcall(function()
+      require("vibing.application.project.supervisor").setup()
+    end)
+  end)
+
   -- チャット間の完了通知のautocmdを張る（設定に関わらず張る理由は completion_notifier.setup()
   -- のコメント参照）。最初のリクエストまで何も発火しないので、起動パスから外す
   vim.schedule(function()
@@ -512,6 +518,23 @@ function M._register_commands()
     complete = "file",
     desc = "Show the orchestration tree this chat belongs to, with each chat's status",
   })
+
+  local complete_projects = complete_from(function()
+    return require("vibing.infrastructure.storage.project_store").names()
+  end)
+
+  for command, definition in pairs({
+    VibingProject = {
+      handler = "handle_open",
+      desc = "Open a project's coordinator chat and overview, creating it if new",
+    },
+    VibingProjectPause = { handler = "handle_pause", desc = "Stop a project from starting further tasks" },
+    VibingProjectResume = { handler = "handle_resume", desc = "Let a paused project start tasks again" },
+  }) do
+    vim.api.nvim_create_user_command(command, function(opts)
+      require("vibing.presentation.project.controller")[definition.handler](opts.args)
+    end, { nargs = "?", complete = complete_projects, desc = definition.desc })
+  end
 
   vim.api.nvim_create_user_command("VibingCancelTree", function(opts)
     require("vibing.presentation.chat.orchestration_controller").handle_cancel_tree(opts.args)

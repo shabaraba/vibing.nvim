@@ -273,6 +273,39 @@ COMMANDS                                                     *vibing-commands*
     deliveries for the subtree are dropped first, so cancelling does not
     immediately restart a chat with a message waiting for it.
 
+                                                              *:VibingProject*
+:VibingProject [{name}]
+    Open a project: its coordinator chat and, in a split, an overview of its
+    tasks. A new {name} asks for a goal first, then leaves a draft in the
+    coordinator chat; edit it and send it with `<CR>`. With no argument,
+    choose from the existing projects.
+
+    The coordinator splits the goal into tasks. vibing.nvim then starts one
+    worker chat per task in dependency order, at most
+    `automation.projects.max_parallel` (default 3) at once, each in a git
+    worktree under `.vibing/worktrees/<project>/`. Tasks that share a
+    worktree run one at a time. Starting workers spends tokens without
+    further confirmation; |:VibingProjectPause| stops it. Worktrees are
+    never removed automatically.
+
+    Everything is kept under `.vibing/projects/<name>/`:
+      `instructions.md`   Yours to edit; given to every worker that starts
+      `memory/`           Notes shared between tasks, listed in `MEMORY.md`
+      `files/`            Deliverables that are not code changes
+      `project.json`      Goal, tasks and their state
+
+    In the overview, `<CR>` opens the chat of the task under the cursor, `r`
+    refreshes and `q` closes it. To work on several repositories, start
+    Neovim in a git repository that contains them.
+
+                                                         *:VibingProjectPause*
+:VibingProjectPause [{name}]
+    Stop starting tasks of this project. Tasks already running finish.
+
+                                                        *:VibingProjectResume*
+:VibingProjectResume [{name}]
+    Start tasks of a paused project again.
+
                                                              *:VibingSchedule*
 :VibingSchedule [{when}]
     Schedule this chat's unsent message to send later instead of now.

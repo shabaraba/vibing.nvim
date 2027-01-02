@@ -19,6 +19,7 @@ local dap = require("vibing.infrastructure.rpc.handlers.dap")
 local notify = require("vibing.infrastructure.rpc.handlers.notify")
 local job = require("vibing.infrastructure.rpc.handlers.job")
 local pile = require("vibing.infrastructure.rpc.handlers.pile")
+local project = require("vibing.infrastructure.rpc.handlers.project")
 
 -- Export all handlers
 M.buf_get_lines = buffer.buf_get_lines
@@ -83,6 +84,10 @@ M.dap_set_breakpoint = dap.dap_set_breakpoint
 M.dap_evaluate = dap.dap_evaluate
 
 M.notify = notify.notify
+
+M.project_plan = project.project_plan
+M.project_status = project.project_status
+M.project_report = project.project_report
 
 M.job_start = job.job_start
 M.job_status = job.job_status

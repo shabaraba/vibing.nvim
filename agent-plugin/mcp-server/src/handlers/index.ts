@@ -14,6 +14,7 @@ import * as sessions from './sessions.js';
 import * as permission from './permission.js';
 import * as prompts from './prompts.js';
 import * as pile from './pile.js';
+import * as project from './project.js';
 
 export const handlers: Record<string, (args: any) => Promise<any>> = {
   nvim_session_search: sessions.handleSessionSearch,
@@ -88,4 +89,9 @@ export const handlers: Record<string, (args: any) => Promise<any>> = {
   // pile.nvim groups
   nvim_pile_groups: pile.handlePileGroups,
   nvim_pile_set_group: pile.handlePileSetGroup,
+
+  // Projects
+  nvim_project_plan: project.handleProjectPlan,
+  nvim_project_status: project.handleProjectStatus,
+  nvim_project_report: project.handleProjectReport,
 };

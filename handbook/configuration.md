@@ -123,6 +123,9 @@ require("vibing").setup({
         max_wakes = 50,
       },
     },
+    projects = {
+      max_parallel = 3, -- Tasks one :VibingProject runs at the same time
+    },
   },
   chat = {
     context = {

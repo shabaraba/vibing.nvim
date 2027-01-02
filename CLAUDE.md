@@ -54,6 +54,7 @@ If you add a paragraph to `.claude/rules/` explaining _why_, it is in the wrong 
 | `architecture/approval-without-kill.md` | Waiting hook, the three-timeout ordering, measurements    |
 | `architecture/chat-lineage.md`          | Concurrency, fork, handoff, subagent chat                 |
 | `architecture/orchestration.md`         | Notification state machine, queue, tree operations        |
+| `architecture/projects.md`              | `:VibingProject`: task plan, scheduling, reports          |
 | `architecture/session-persistence.md`   | The `working_dir` git-root boundary                       |
 | `architecture/resident-mcp-server.md`   | HTTP MCP: identity headers per CLI, restart, 3 shapes     |
 | `architecture/queued-prompt-tools.md`   | Question / approval-required as queued, non-waiting tools |

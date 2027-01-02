@@ -15,6 +15,8 @@ with YAML frontmatter: >
         task: "PR #688 - review, merge, cleanup"
     orchestrated_by:                         # optional: who drives this
       - .vibing/chat/orchestrator.md
+    project: auth                            # optional: see |:VibingProject|
+    project_task: session-store              # optional: the worker's task id
     continued_from: .vibing/chat/long.md     # optional: handed off from
     working_dir: .vibing/worktrees/fix-auth   # optional, relative to git root
     agent: claude          # claude|codex|copilot|grok|opencode|commandcode|pi

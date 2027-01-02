@@ -14,7 +14,8 @@ One chat can create and drive other chats: `nvim_chat_create` (MCP) →
 `infrastructure/rpc/handlers/chat.lua` → `application/chat/use_cases/create_chat.lua` →
 `view.render`. The orchestrator briefs each worker with `nvim_chat_send_message` and polls it with
 `nvim_get_buffer`. The workflow is the bundled
-`agent-plugin/skills/vibing-orchestrate/SKILL.md`; there is no command and no scheduler.
+`agent-plugin/skills/vibing-orchestrate/SKILL.md`; there is no command and no scheduler at this
+level. `:VibingProject` adds both on top of it (`handbook/architecture/projects.md`).
 
 Nothing new was needed to keep the workers apart. Each chat buffer already owns its own session
 id, CLI process and turn (see `handbook/architecture/chat-lineage.md`), so parallel workers are the
