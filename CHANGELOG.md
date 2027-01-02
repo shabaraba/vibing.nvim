@@ -113,6 +113,16 @@
   defaults to `true`: it spends no tokens, and a warning about a change you cannot otherwise see is
   useless if it is off until you ask for it. Set it to `false` to stop the warning and its probe.
 
+## 7.1.0 (2027-01-02)
+
+## What's Changed
+* feat(chat): store the handoff state as per-purpose bundles by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1009
+* fix(mcp): prefer pnpm in the MCP server self-build by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1010
+* feat(project): run a goal as coordinated worker chats with :VibingProject by @shabaraba in https://github.com/shabaraba/vibing.nvim/pull/1011
+
+
+**Full Changelog**: https://github.com/shabaraba/vibing.nvim/compare/v7.0.0...v7.1.0
+
 ## 7.0.0 (2027-01-01)
 
 ## What's Changed
