@@ -26,27 +26,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { computeFingerprint, fingerprintFilePath } from './build-fingerprint.mjs';
 import { notifyNvim } from './notify-nvim.mjs';
-
-// Claude Code gives a plugin's MCP server 30s to come up, and this build used to spend that budget
-// before the server was even spawned. `npm` defaults to an audit request and a funding request
-// against the registry, and revalidates package metadata it already has cached -- so how long it
-// takes depends on the registry rather than on this machine. Measured against the same warm cache
-// on macOS, plain `npm ci` ran 31.1s once and ~1.5s hours later; these flags held it at ~1.3s
-// throughout. They stay now that the usual path is a background rebuild, because the one path that
-// still runs under the deadline -- a tree with nothing runnable in `dist/` -- needs every second.
-// (A genuinely cold cache still fetches tarballs and still takes minutes; only `./build.sh`, which
-// is under no such deadline, can fix that case.)
-const OFFLINE_FIRST_FLAGS = ['--prefer-offline', '--no-audit', '--no-fund'];
+import { choosePackageManager } from './package-manager.mjs';
 
 /**
  * How long the background rebuild waits before touching anything.
  *
- * `npm install` rewrites `node_modules` in place, and the server it is rebuilding for was spawned out
+ * The install rewrites `node_modules` in place, and the server it is rebuilding for was spawned out
  * of that very tree moments earlier. Node resolves an ES module graph eagerly at startup and this
  * server imports nothing dynamically, so once it is loaded the directory no longer matters -- but
- * that load takes a few hundred milliseconds and npm's own startup is the same order, so racing it
- * would kill the server this rebuild exists to keep alive. Nothing waits on a detached rebuild, so
- * the margin costs nothing; the environment variable is how the launcher tests skip it.
+ * that load takes a few hundred milliseconds and the package manager's own startup is the same
+ * order, so racing it would kill the server this rebuild exists to keep alive. Nothing waits on a
+ * detached rebuild, so the margin costs nothing; the environment variable is how the launcher tests skip it.
  */
 const STARTUP_GRACE_MS = readIntEnv('VIBING_MCP_REBUILD_GRACE_MS', 5000);
 
@@ -123,7 +113,7 @@ function acquireLock(mcpDir, waitMs) {
   const lockFile = lockFilePath(mcpDir);
   const deadline = Date.now() + waitMs;
   // A lock with no live holder is reclaimed rather than obeyed: a build killed by SIGKILL (the
-  // machine sleeping mid-`npm ci`) would otherwise block every later rebuild for good, and the
+  // machine sleeping mid-install) would otherwise block every later rebuild for good, and the
   // symptom would be the stale server running forever with nothing to explain it. Bounded, because
   // both readings below can be out of date the moment they are taken and a failure with any other
   // cause -- an unwritable directory -- must wait rather than spin.
@@ -166,13 +156,15 @@ function readHolder(lockFile) {
 
 /**
  * @param {string} mcpDir
+ * @param {string} command
  * @param {string[]} args
  * @returns {string|null} null on success, else what failed
  */
-function runNpm(mcpDir, args) {
-  const result = spawnSync('npm', args, { cwd: mcpDir, stdio: 'inherit' });
-  if (result.error) return `could not run \`npm ${args.join(' ')}\`: ${result.error.message}`;
-  if (result.status !== 0) return `\`npm ${args.join(' ')}\` exited ${result.status}`;
+function run(mcpDir, command, args) {
+  const commandLine = [command, ...args].join(' ');
+  const result = spawnSync(command, args, { cwd: mcpDir, stdio: 'inherit' });
+  if (result.error) return `could not run \`${commandLine}\`: ${result.error.message}`;
+  if (result.status !== 0) return `\`${commandLine}\` exited ${result.status}`;
   return null;
 }
 
@@ -214,9 +206,8 @@ export function rebuild(mcpDir, { lockWaitMs = 0 } = {}) {
     // Read before the install, so that a source edit landing mid-build is recorded as *not* built
     // rather than silently claimed by this one.
     const fingerprint = computeFingerprint(mcpDir);
-    const failure =
-      runNpm(mcpDir, ['install', '--no-package-lock', ...OFFLINE_FIRST_FLAGS, '--silent']) ??
-      runNpm(mcpDir, ['run', 'build', '--silent', '--', '--outDir', staging]);
+    const { command, installArgs, buildArgs } = choosePackageManager(mcpDir);
+    const failure = run(mcpDir, command, installArgs) ?? run(mcpDir, command, buildArgs(staging));
     if (failure) return { ok: false, error: failure };
 
     // Last, and inside the staging tree: this file's existence is the promise that the tree beside

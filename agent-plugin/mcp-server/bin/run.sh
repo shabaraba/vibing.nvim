@@ -53,7 +53,7 @@ if [ ! -x "$NODE_BIN" ]; then
 fi
 
 # Also put node's own directory on PATH (not just exec it by absolute path):
-# run.mjs's self-build step shells out to `npm`, which hits the exact same
+# run.mjs's self-build step shells out to pnpm or npm, which hits the exact same
 # "not on Claude Code's minimal PATH" problem this launcher exists to solve.
 # npm ships alongside node in every installation method above, so this is
 # free once NODE_BIN is known.

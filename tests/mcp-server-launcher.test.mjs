@@ -11,8 +11,8 @@
  * is a *finished* build of older source is launched as-is and rebuilt detached, and only a `dist/`
  * with nothing runnable in it is built first (#690).
  *
- * These tests run the real launcher against a throwaway mcp-server tree with a fake `npm` first on
- * PATH, so they assert on what it actually did -- the argv it passed, which build it launched, how
+ * These tests run the real launcher against a throwaway mcp-server tree with fake package managers as
+ * the only ones on PATH, so they assert on what it actually did -- the argv it passed, which build it launched, how
  * long it took to get there -- rather than on the text of the file.
  */
 
@@ -29,23 +29,35 @@ import { fileURLToPath, pathToFileURL } from 'url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const launcherDir = join(repoRoot, 'agent-plugin/mcp-server/bin');
-const LAUNCHER_FILES = ['run.mjs', 'rebuild.mjs', 'build-fingerprint.mjs', 'notify-nvim.mjs'];
+const LAUNCHER_FILES = [
+  'run.mjs',
+  'rebuild.mjs',
+  'build-fingerprint.mjs',
+  'notify-nvim.mjs',
+  'package-manager.mjs',
+];
 
 /**
- * A stand-in for npm that records its argv and reproduces the two effects the launcher depends on:
+ * A stand-in for npm and pnpm that records its argv and reproduces the two effects the launcher depends on:
  * `install` creates node_modules, and `run build` writes an entry point to wherever `--outDir` points
- * (the rebuild compiles into a staging directory, not into dist/). `NPM_DELAY` makes it slow, which
+ * (the rebuild compiles into a staging directory, not into dist/). `INSTALL_DELAY` makes it slow, which
  * is how a test tells "the launcher waited for the build" apart from "it did not".
  */
-const FAKE_NPM = `#!/bin/sh
-printf '%s\\n' "$*" >> "$NPM_LOG"
-if [ -n "$NPM_DELAY" ]; then sleep "$NPM_DELAY"; fi
+const FAKE_PACKAGE_MANAGER = `#!/bin/sh
+case "$*" in *--version) exit 0 ;; esac
+manager="\${0##*/}"
+printf '%s\\n' "$*" >> "$CALL_LOG_DIR/$manager.log"
+if [ -n "$INSTALL_DELAY" ]; then sleep "$INSTALL_DELAY"; fi
 if [ "$1" = "install" ]; then
   mkdir -p node_modules
 fi
 if [ "$1" = "run" ]; then
   out=dist
   while [ $# -gt 0 ]; do
+    if [ "$manager" = "pnpm" ] && [ "$1" = "--" ]; then
+      echo "error TS5023: Unknown compiler option '--'." >&2
+      exit 1
+    fi
     if [ "$1" = "--outDir" ]; then out="$2"; fi
     shift
   done
@@ -55,12 +67,14 @@ fi
 exit 0
 `;
 
+const UNAVAILABLE_PACKAGE_MANAGER = '#!/bin/sh\nexit 127\n';
+
 /** A dist/index.js that proves which build was launched, by leaving a file behind. */
 const markerServer = (path) =>
   `require('fs').writeFileSync(${JSON.stringify(path)}, 'launched');\nprocess.exit(0);\n`;
 
 /** Build a throwaway tree shaped like agent-plugin/mcp-server/, with the real launcher in it. */
-async function makeTree() {
+async function makeTree(managers = ['npm']) {
   const dir = await mkdtemp(join(tmpdir(), 'vibing-launcher-'));
   await mkdir(join(dir, 'mcp/bin'), { recursive: true });
   await mkdir(join(dir, 'mcp/src'), { recursive: true });
@@ -72,20 +86,23 @@ async function makeTree() {
   await writeFile(join(dir, 'mcp/package.json'), '{ "name": "stub", "version": "0.0.0" }\n');
   await writeFile(join(dir, 'mcp/src/index.ts'), 'export const x = 1;\n');
 
-  const npm = join(dir, 'fakebin/npm');
-  await writeFile(npm, FAKE_NPM);
-  await chmod(npm, 0o755);
+  for (const manager of ['npm', 'pnpm']) {
+    const path = join(dir, 'fakebin', manager);
+    await writeFile(
+      path,
+      managers.includes(manager) ? FAKE_PACKAGE_MANAGER : UNAVAILABLE_PACKAGE_MANAGER
+    );
+    await chmod(path, 0o755);
+  }
 
   return dir;
 }
 
-/** Run the launcher in `dir`, and return its exit code, elapsed ms, and one entry per npm call. */
-function runLauncher(dir, extraEnv = {}) {
-  const log = join(dir, 'npm.log');
-  const env = {
+function launcherEnv(dir, extraEnv = {}) {
+  return {
     ...process.env,
-    PATH: `${join(dir, 'fakebin')}:${process.env.PATH}`,
-    NPM_LOG: log,
+    PATH: `${join(dir, 'fakebin')}:/usr/bin:/bin`,
+    CALL_LOG_DIR: dir,
     // The suite may itself be running inside a vibing.nvim session, where this variable names the
     // developer's live Neovim. Left in place, every launcher under test would notify it.
     VIBING_NVIM_RPC_PORT: '',
@@ -94,10 +111,13 @@ function runLauncher(dir, extraEnv = {}) {
     VIBING_MCP_REBUILD_GRACE_MS: '0',
     ...extraEnv,
   };
+}
 
+/** Run the launcher in `dir`, and return its exit code, elapsed ms, and one entry per npm call. */
+function runLauncher(dir, extraEnv = {}) {
   const startedAt = Date.now();
   const result = spawnSync(process.execPath, [join(dir, 'mcp/bin/run.mjs')], {
-    env,
+    env: launcherEnv(dir, extraEnv),
     encoding: 'utf8',
     timeout: 60_000,
   });
@@ -106,9 +126,11 @@ function runLauncher(dir, extraEnv = {}) {
   return { code: result.status, stderr: result.stderr, elapsedMs, calls: npmCalls(dir) };
 }
 
-/** @returns {string[]} one entry per fake-npm invocation so far */
-function npmCalls(dir) {
-  const log = join(dir, 'npm.log');
+const npmCalls = (dir) => callsTo('npm', dir);
+
+/** @returns {string[]} one entry per invocation of that fake so far */
+function callsTo(manager, dir) {
+  const log = join(dir, `${manager}.log`);
   if (!existsSync(log)) return [];
   return readFileSync(log, 'utf8')
     .split('\n')
@@ -147,6 +169,46 @@ test('the self-build keeps npm off the registry', async () => {
           `overruns Claude Code's 30s MCP startup deadline and the tools never appear`
       );
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the self-build uses pnpm when it is available', async () => {
+  const dir = await makeTree(['npm', 'pnpm']);
+  try {
+    await mkdir(join(dir, 'mcp/node_modules/.pnpm'), { recursive: true });
+    const { code, stderr } = runLauncher(dir);
+    assert.equal(code, 0, `launcher failed: ${stderr}`);
+
+    const [install, build, ...rest] = callsTo('pnpm', dir);
+    assert.deepEqual(rest, []);
+    assert.match(install, /^install /);
+    for (const flag of [
+      '--frozen-lockfile',
+      '--prefer-offline',
+      '--config.confirmModulesPurge=false',
+      '--ignore-workspace',
+    ]) {
+      assert.ok(install.includes(flag), `\`pnpm ${install}\` is missing ${flag}`);
+    }
+    assert.match(build, /^run --silent --ignore-workspace build --outDir /);
+    assert.deepEqual(npmCalls(dir), [], 'npm ran although pnpm was available');
+    assert.ok(existsSync(join(dir, 'mcp/dist/.build-fingerprint')));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('npm is never run over a node_modules that pnpm installed', async () => {
+  const dir = await makeTree(['npm']);
+  try {
+    await mkdir(join(dir, 'mcp/node_modules/.pnpm'), { recursive: true });
+    const { code, stderr } = runLauncher(dir);
+    assert.equal(code, 1);
+    assert.match(stderr, /pnpm could not be run/);
+    assert.deepEqual(npmCalls(dir), []);
+    assert.ok(!existsSync(join(dir, 'mcp/.build-lock')), 'the failed build kept its lock');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -196,7 +258,7 @@ test('a stale build is launched at once and rebuilt in the background', async ()
 
     // Long enough that a launcher which waited for the build could not possibly come in under the
     // assertion below, and short enough not to dominate the suite.
-    const { code, elapsedMs } = runLauncher(dir, { NPM_DELAY: '3' });
+    const { code, elapsedMs } = runLauncher(dir, { INSTALL_DELAY: '3' });
 
     assert.equal(code, 0);
     assert.ok(existsSync(marker), 'the stale build was not launched');
@@ -280,13 +342,7 @@ test('a rebuild already in flight is not started a second time', async () => {
 
 function runRebuildScript(dir) {
   return spawnSync(process.execPath, [join(dir, 'mcp/bin/rebuild.mjs')], {
-    env: {
-      ...process.env,
-      PATH: `${join(dir, 'fakebin')}:${process.env.PATH}`,
-      NPM_LOG: join(dir, 'npm.log'),
-      VIBING_NVIM_RPC_PORT: '',
-      VIBING_MCP_REBUILD_GRACE_MS: '0',
-    },
+    env: launcherEnv(dir),
     encoding: 'utf8',
     timeout: 60_000,
   });
