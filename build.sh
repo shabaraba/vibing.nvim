@@ -244,7 +244,7 @@ readonly NPM_INSTALL_FLAGS=("${NPM_QUIET_FLAGS[@]}" --no-package-lock)
 readonly PNPM_INSTALL_FLAGS=(--reporter=silent --config.confirmModulesPurge=false)
 
 pnpm_accepts_root_workspace_file() {
-    (cd "$SCRIPT_DIR" && pnpm --version &> /dev/null)
+    pnpm --version &> /dev/null
 }
 
 install_root_dependencies() {
