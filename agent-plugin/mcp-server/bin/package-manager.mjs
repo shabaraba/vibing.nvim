@@ -5,6 +5,7 @@ import { join } from 'node:path';
 /**
  * @typedef {object} PackageManager
  * @property {string} command
+ * @property {string[]} probeArgs
  * @property {string[]} installArgs
  * @property {(outDir: string) => string[]} buildArgs
  */
@@ -12,19 +13,22 @@ import { join } from 'node:path';
 /** @type {PackageManager} */
 const PNPM = {
   command: 'pnpm',
+  probeArgs: ['--ignore-workspace', '--version'],
   installArgs: [
     'install',
     '--frozen-lockfile',
     '--prefer-offline',
     '--reporter=silent',
     '--config.confirmModulesPurge=false',
+    '--ignore-workspace',
   ],
-  buildArgs: (outDir) => ['run', '--silent', 'build', '--outDir', outDir],
+  buildArgs: (outDir) => ['run', '--silent', '--ignore-workspace', 'build', '--outDir', outDir],
 };
 
 /** @type {PackageManager} */
 const NPM = {
   command: 'npm',
+  probeArgs: ['--version'],
   installArgs: [
     'install',
     '--no-package-lock',
@@ -36,9 +40,9 @@ const NPM = {
   buildArgs: (outDir) => ['run', 'build', '--silent', '--', '--outDir', outDir],
 };
 
-/** @param {string} command */
-function isRunnable(command) {
-  return spawnSync(command, ['--version'], { stdio: 'ignore' }).status === 0;
+/** @param {PackageManager} manager */
+function isRunnable({ command, probeArgs }) {
+  return spawnSync(command, probeArgs, { stdio: 'ignore' }).status === 0;
 }
 
 /** @param {string} mcpDir */
@@ -51,9 +55,9 @@ function wasInstalledByPnpm(mcpDir) {
  * @returns {PackageManager}
  */
 export function choosePackageManager(mcpDir) {
-  if (isRunnable(PNPM.command)) return PNPM;
+  if (isRunnable(PNPM)) return PNPM;
   if (wasInstalledByPnpm(mcpDir)) {
-    throw new Error('node_modules was installed by pnpm, but pnpm is not on PATH');
+    throw new Error('node_modules was installed by pnpm, but pnpm could not be run');
   }
   return NPM;
 }

@@ -453,12 +453,17 @@ are the same order of magnitude. Nothing waits on a detached rebuild, so the mar
 `bin/package-manager.mjs` picks pnpm when it runs, and npm otherwise, like `build.sh`. The lockfile
 is pnpm's, and npm crashes on a `node_modules` that pnpm laid out: measured with npm 11.20.0,
 `npm install` exited 1 with `Cannot read properties of null (reading 'matches')` inside arborist, so
-every self-build of a checkout set up with pnpm failed. When `node_modules/.pnpm` exists and pnpm is
-not on PATH, the build therefore stops with that reason instead of starting npm.
+every self-build of a checkout set up with pnpm failed. When `node_modules/.pnpm` exists and pnpm
+cannot be run, the build therefore stops with that reason instead of starting npm.
 
-Two differences between the commands are deliberate. pnpm gets `--frozen-lockfile`, because
+Three differences between the commands are deliberate. pnpm gets `--frozen-lockfile`, because
 `pnpm-lock.yaml` is part of the fingerprint and a self-build must not edit the checkout. And pnpm
 passes a `--` through to the script, where `tsc` rejects it, so `--outDir` follows `build` directly.
+
+pnpm also gets `--ignore-workspace`, on the version probe too. The root `pnpm-workspace.yaml` has no
+`packages` field and the MCP server is not a member. Measured without the flag: pnpm 9 refuses every
+command, `--version` included, and pnpm 10.34.11 exits 0 without installing the server's
+dependencies, so the compile fails. pnpm 11 and 12 work either way.
 
 #### What the install actually costs
 

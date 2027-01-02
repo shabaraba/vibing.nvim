@@ -44,7 +44,7 @@ const LAUNCHER_FILES = [
  * is how a test tells "the launcher waited for the build" apart from "it did not".
  */
 const FAKE_PACKAGE_MANAGER = `#!/bin/sh
-if [ "$1" = "--version" ]; then exit 0; fi
+case "$*" in *--version) exit 0 ;; esac
 manager="\${0##*/}"
 printf '%s\\n' "$*" >> "$CALL_LOG_DIR/$manager.log"
 if [ -n "$INSTALL_DELAY" ]; then sleep "$INSTALL_DELAY"; fi
@@ -67,6 +67,8 @@ fi
 exit 0
 `;
 
+const UNAVAILABLE_PACKAGE_MANAGER = '#!/bin/sh\nexit 127\n';
+
 /** A dist/index.js that proves which build was launched, by leaving a file behind. */
 const markerServer = (path) =>
   `require('fs').writeFileSync(${JSON.stringify(path)}, 'launched');\nprocess.exit(0);\n`;
@@ -84,9 +86,12 @@ async function makeTree(managers = ['npm']) {
   await writeFile(join(dir, 'mcp/package.json'), '{ "name": "stub", "version": "0.0.0" }\n');
   await writeFile(join(dir, 'mcp/src/index.ts'), 'export const x = 1;\n');
 
-  for (const manager of managers) {
+  for (const manager of ['npm', 'pnpm']) {
     const path = join(dir, 'fakebin', manager);
-    await writeFile(path, FAKE_PACKAGE_MANAGER);
+    await writeFile(
+      path,
+      managers.includes(manager) ? FAKE_PACKAGE_MANAGER : UNAVAILABLE_PACKAGE_MANAGER
+    );
     await chmod(path, 0o755);
   }
 
@@ -183,10 +188,11 @@ test('the self-build uses pnpm when it is available', async () => {
       '--frozen-lockfile',
       '--prefer-offline',
       '--config.confirmModulesPurge=false',
+      '--ignore-workspace',
     ]) {
       assert.ok(install.includes(flag), `\`pnpm ${install}\` is missing ${flag}`);
     }
-    assert.match(build, /^run --silent build --outDir /);
+    assert.match(build, /^run --silent --ignore-workspace build --outDir /);
     assert.deepEqual(npmCalls(dir), [], 'npm ran although pnpm was available');
     assert.ok(existsSync(join(dir, 'mcp/dist/.build-fingerprint')));
   } finally {
@@ -200,7 +206,7 @@ test('npm is never run over a node_modules that pnpm installed', async () => {
     await mkdir(join(dir, 'mcp/node_modules/.pnpm'), { recursive: true });
     const { code, stderr } = runLauncher(dir);
     assert.equal(code, 1);
-    assert.match(stderr, /pnpm is not on PATH/);
+    assert.match(stderr, /pnpm could not be run/);
     assert.deepEqual(npmCalls(dir), []);
     assert.ok(!existsSync(join(dir, 'mcp/.build-lock')), 'the failed build kept its lock');
   } finally {
